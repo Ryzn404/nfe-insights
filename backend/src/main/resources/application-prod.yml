@@ -1,0 +1,11 @@
+# Perfil de produção: PostgreSQL. Credenciais por variáveis de ambiente
+# (SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD).
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/nfe_insights
+    username: nfe
+    password: nfe
+
+app:
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000}

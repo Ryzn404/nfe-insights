@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: nfe-insights
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:h2:file:./data/nfe-insights;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password: ""
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+      file-size-threshold: 1MB
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  tomcat:
+    # Até 2000 XMLs soltos num único upload (o padrão do Tomcat é bem menor).
+    max-part-count: 2100
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+app:
+  import:
+    max-files: 2000
+    max-file-bytes: 5MB
+  cors:
+    allowed-origins: http://localhost:3000
