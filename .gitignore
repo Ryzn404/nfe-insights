@@ -1,0 +1,11 @@
+# Sistema operacional e editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Rascunho local do agente que gerou o código
+.superpowers/
+
+# Banco H2 de desenvolvimento
+backend/data/
