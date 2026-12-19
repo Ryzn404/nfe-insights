@@ -3,3 +3,8 @@
 spring:
   datasource:
     url: jdbc:h2:mem:nfe-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+
+app:
+  import:
+    # Limite reduzido para testar a recusa sem enviar 2001 arquivos.
+    max-files: 5
