@@ -17,7 +17,7 @@ public record ImportJobResponse(
         Instant finishedAt,
         String failureMessage) {
 
-    static ImportJobResponse from(ImportJob job) {
+    public static ImportJobResponse from(ImportJob job) {
         return new ImportJobResponse(
                 job.getId(),
                 job.getStatus(),
