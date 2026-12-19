@@ -1,0 +1,174 @@
+package com.nfeinsights.nfe;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class NfeParserTest {
+
+    private static final String LUCRO_REAL_KEY = "35260334765120000100550010000001231123456788";
+
+    private final NfeParser parser = new NfeParser();
+
+    @Test
+    void parsesNfeProcWithItemsAndTaxes() {
+        ParsedInvoice invoice = parser.parse(fixture("nfeproc-lucro-real.xml"));
+
+        assertThat(invoice.accessKey()).isEqualTo(LUCRO_REAL_KEY);
+        assertThat(invoice.number()).isEqualTo(123);
+        assertThat(invoice.series()).isEqualTo(1);
+        assertThat(invoice.issuedAt()).isEqualTo(OffsetDateTime.parse("2026-03-15T10:30:00-03:00"));
+        assertThat(invoice.issueDate()).isEqualTo(LocalDate.of(2026, 3, 15));
+        assertThat(invoice.issuer())
+                .isEqualTo(new Party("34765120000100", "Distribuidora Exemplo de Papéis Ltda", "SP"));
+        assertThat(invoice.recipient()).isEqualTo(new Party("58290133000120", "Oficina Criativa Móveis Ltda", "SP"));
+        assertThat(invoice.totalCents()).isEqualTo(286681);
+        assertThat(invoice.taxes()).isEqualTo(new TaxAmounts(49212, 6291, 6990, 4510, 20778, 78847));
+        assertThat(invoice.items()).hasSize(3);
+
+        ParsedItem toner = invoice.items().get(1);
+        assertThat(toner.number()).isEqualTo(2);
+        assertThat(toner.productCode()).isEqualTo("TON-85A");
+        assertThat(toner.description()).isEqualTo("Toner compatível preto");
+        assertThat(toner.ncm()).isEqualTo("84439933");
+        assertThat(toner.cfop()).isEqualTo("5403");
+        assertThat(toner.unit()).isEqualTo("UN");
+        assertThat(toner.quantity()).isEqualByComparingTo("2");
+        assertThat(toner.unitPrice()).isEqualByComparingTo("349.50");
+        assertThat(toner.totalCents()).isEqualTo(69900);
+        assertThat(toner.taxes()).isEqualTo(new TaxAmounts(12582, 6291, 6990, 1153, 5312, 23000));
+
+        ParsedItem stapler = invoice.items().get(2);
+        assertThat(stapler.unitPrice()).isEqualTo(new BigDecimal("45.3333333333"));
+        assertThat(stapler.taxes()).isEqualTo(new TaxAmounts(2448, 0, 0, 224, 1034, 4100));
+    }
+
+    @Test
+    void parsesBareNFeRoot() {
+        ParsedInvoice invoice = parser.parse(fixture("nfe-sem-proc-simples.xml"));
+
+        assertThat(invoice.accessKey()).isEqualTo("31260419384756000100550020000045671876543217");
+        assertThat(invoice.number()).isEqualTo(4567);
+        assertThat(invoice.series()).isEqualTo(2);
+        assertThat(invoice.issuer()).isEqualTo(new Party("19384756000100", "Torrefação Serra Azul Ltda", "MG"));
+        assertThat(invoice.totalCents()).isEqualTo(22200);
+    }
+
+    @Test
+    void parsesSimplesNacionalWithoutOptionalTaxes() {
+        ParsedInvoice invoice = parser.parse(fixture("nfe-sem-proc-simples.xml"));
+
+        assertThat(invoice.recipient()).isNull();
+        assertThat(invoice.taxes()).isEqualTo(TaxAmounts.ZERO);
+        assertThat(invoice.items()).singleElement().satisfies(item -> {
+            assertThat(item.taxes()).isEqualTo(TaxAmounts.ZERO);
+            assertThat(item.totalCents()).isEqualTo(22200);
+            assertThat(item.unitPrice()).isEqualByComparingTo("18.5");
+        });
+    }
+
+    @Test
+    void issueDateUsesOffsetFromXml() {
+        String xml =
+                fixtureText("nfeproc-lucro-real.xml").replace("2026-03-15T10:30:00-03:00", "2026-03-31T23:30:00-03:00");
+
+        ParsedInvoice invoice = parser.parse(stream(xml));
+
+        assertThat(invoice.issueDate()).isEqualTo(LocalDate.of(2026, 3, 31));
+    }
+
+    @Test
+    void rejectsUnknownRoot() {
+        assertInvalid("<cteProc versao=\"4.00\"><CTe/></cteProc>", "cteProc");
+    }
+
+    @Test
+    void rejectsLayoutOtherThan400() {
+        String xml =
+                fixtureText("nfeproc-lucro-real.xml").replace("<infNFe versao=\"4.00\"", "<infNFe versao=\"3.10\"");
+
+        assertInvalid(xml, "3.10");
+    }
+
+    @Test
+    void rejectsModel65() {
+        String xml = fixtureText("nfeproc-lucro-real.xml").replace("<mod>55</mod>", "<mod>65</mod>");
+
+        assertInvalid(xml, "65");
+    }
+
+    @Test
+    void rejectsInvalidAccessKey() {
+        String xml = fixtureText("nfeproc-lucro-real.xml")
+                .replace("Id=\"NFe" + LUCRO_REAL_KEY, "Id=\"NFe" + LUCRO_REAL_KEY.substring(0, 43) + "0");
+
+        assertInvalid(xml, "dígito verificador");
+    }
+
+    @Test
+    void rejectsMalformedXml() {
+        String xml = fixtureText("nfeproc-lucro-real.xml");
+
+        assertInvalid(xml.substring(0, xml.length() / 2), "XML malformado");
+    }
+
+    @Test
+    void rejectsMissingRequiredField() {
+        String xml = fixtureText("nfeproc-lucro-real.xml")
+                .replace("<xNome>Distribuidora Exemplo de Papéis Ltda</xNome>", "");
+
+        assertInvalid(xml, "emit/xNome");
+    }
+
+    @Test
+    void rejectsInvalidMoneyValue() {
+        String xml = fixtureText("nfeproc-lucro-real.xml").replace("<vNF>2866.81</vNF>", "<vNF>2.866,81</vNF>");
+
+        assertInvalid(xml, "vNF");
+    }
+
+    @Test
+    void rejectsDoctypeToPreventXxe(@TempDir Path dir) throws IOException {
+        Path secret = Files.writeString(dir.resolve("segredo.txt"), "conteudo-secreto");
+        String xml = "<?xml version=\"1.0\"?><!DOCTYPE NFe [<!ENTITY xxe SYSTEM \"" + secret.toUri() + "\">]>"
+                + "<NFe><infNFe versao=\"4.00\" Id=\"&xxe;\"/></NFe>";
+
+        assertThatThrownBy(() -> parser.parse(stream(xml)))
+                .isInstanceOf(InvalidNfeException.class)
+                .hasMessageContaining("DOCTYPE")
+                .hasMessageNotContaining("conteudo-secreto");
+    }
+
+    private void assertInvalid(String xml, String expectedMessagePart) {
+        assertThatThrownBy(() -> parser.parse(stream(xml)))
+                .isInstanceOf(InvalidNfeException.class)
+                .hasMessageContaining(expectedMessagePart);
+    }
+
+    private static InputStream fixture(String name) {
+        return stream(fixtureText(name));
+    }
+
+    private static String fixtureText(String name) {
+        try (InputStream in = NfeParserTest.class.getResourceAsStream("/nfe/" + name)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static InputStream stream(String xml) {
+        return new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8));
+    }
+}
