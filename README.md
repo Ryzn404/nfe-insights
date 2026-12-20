@@ -13,8 +13,6 @@ Java 21 · Spring Boot 4 · virtual threads · Next.js 16 · React 19 · Tailwin
 
 Contador e dono de pequena empresa recebem centenas de XMLs de NF-e de compra por mês. O XML tem tudo (fornecedor, itens, NCM, CFOP, ICMS, IPI, PIS, COFINS), mas ninguém abre arquivo por arquivo. O NF-e Insights importa o lote, descarta duplicatas pela chave de acesso, explica por que cada arquivo inválido foi recusado e monta o painel.
 
-<!-- Prints pendentes (Tarefa 15): gerar docs/screenshots/*.png e descomentar esta seção.
-
 ## Prints
 
 | Painel | Importação com relatório por arquivo |
@@ -24,7 +22,6 @@ Contador e dono de pequena empresa recebem centenas de XMLs de NF-e de compra po
 | Lista de notas | Detalhe da nota |
 |---|---|
 | ![Lista de notas com busca e paginação](docs/screenshots/notas.png) | ![Detalhe da nota com os itens](docs/screenshots/nota-detalhe.png) |
--->
 
 ## O que faz
 

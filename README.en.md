@@ -15,8 +15,6 @@ Java 21 · Spring Boot 4 · virtual threads · Next.js 16 · React 19 · Tailwin
 
 In Brazil every sale between companies comes with an NF-e, a signed XML document. Accountants and small business owners receive hundreds of purchase invoices a month. The XML has everything (supplier, items, NCM product codes, CFOP operation codes, ICMS, IPI, PIS and COFINS taxes), but nobody opens files one by one. NF-e Insights imports the batch, drops duplicates by access key, explains why each invalid file was rejected, and builds the dashboard.
 
-<!-- Screenshots pending (Task 15): generate docs/screenshots/*.png and uncomment this section.
-
 ## Screenshots
 
 | Dashboard | Import with a per-file report |
@@ -26,7 +24,6 @@ In Brazil every sale between companies comes with an NF-e, a signed XML document
 | Invoice list | Invoice detail |
 |---|---|
 | ![Invoice list with search and pagination](docs/screenshots/notas.png) | ![Invoice detail with its items](docs/screenshots/nota-detalhe.png) |
--->
 
 ## Features
 
