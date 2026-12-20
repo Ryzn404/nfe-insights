@@ -1,0 +1,159 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { DropZone } from "@/components/import/DropZone";
+import { ImportProgress } from "@/components/import/ImportProgress";
+import { ImportReport } from "@/components/import/ImportReport";
+import { Button, buttonClasses } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { ApiError, apiDelete, apiGet, apiPost, apiUrl } from "@/lib/api";
+import type { ImportFileResult, ImportJob } from "@/lib/types";
+import { uploadFiles, validateSelection } from "@/lib/upload";
+
+const isDone = (job?: ImportJob) => job?.status === "COMPLETED" || job?.status === "FAILED";
+
+export function ImportScreen() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const jobId = useSearchParams().get("job");
+
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
+  const [selectionError, setSelectionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+
+  const jobQuery = useQuery({
+    queryKey: ["import-job", jobId],
+    queryFn: () => apiGet<ImportJob>(`/api/imports/${jobId}`),
+    enabled: !!jobId,
+    refetchInterval: (q) => (isDone(q.state.data) ? false : 500),
+  });
+  const job = jobQuery.data;
+
+  const filesQuery = useQuery({
+    queryKey: ["import-files", jobId],
+    queryFn: () => apiGet<ImportFileResult[]>(`/api/imports/${jobId}/files`),
+    enabled: !!jobId && isDone(job),
+    staleTime: Infinity,
+  });
+
+  function openJob(id: string) {
+    setDeleted(false);
+    router.push(`/importar?job=${encodeURIComponent(id)}`);
+  }
+
+  const upload = useMutation({
+    mutationFn: (files: File[]) => uploadFiles(files, setUploadPercent),
+    onSuccess: (created) => openJob(created.id),
+    onError: (e: Error) => setActionError(e.message),
+    onSettled: () => setUploadPercent(null),
+  });
+
+  const sample = useMutation({
+    mutationFn: () => apiPost<ImportJob>("/api/imports/sample"),
+    onSuccess: (created) => openJob(created.id),
+    onError: (e: Error) => setActionError(e.message),
+  });
+
+  const wipe = useMutation({
+    mutationFn: () => apiDelete("/api/invoices"),
+    onSuccess: async () => {
+      setConfirmingDelete(false);
+      setDeleted(true);
+      queryClient.removeQueries({ queryKey: ["import-job"] });
+      queryClient.removeQueries({ queryKey: ["import-files"] });
+      await queryClient.invalidateQueries();
+      router.replace("/importar");
+    },
+    onError: (e: Error) => {
+      setConfirmingDelete(false);
+      setActionError(e.message);
+    },
+  });
+
+  function handleFiles(files: File[]) {
+    setActionError(null);
+    const result = validateSelection(files);
+    if (!result.ok) {
+      setSelectionError(result.message);
+      return;
+    }
+    setSelectionError(null);
+    upload.mutate(files);
+  }
+
+  const busy = upload.isPending || sample.isPending || (!!job && !isDone(job));
+  const loadError =
+    jobQuery.error instanceof ApiError ? jobQuery.error.message : jobQuery.error ? "Não foi possível carregar a importação." : null;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold">Importar notas</h1>
+        <p className="mt-1 text-sm text-slate-600">Até 2.000 arquivos ou 50 MB por importação</p>
+      </div>
+
+      <Card className="space-y-4">
+        <DropZone onFiles={handleFiles} disabled={busy} error={selectionError} />
+        {uploadPercent !== null && <ImportProgress phase="uploading" uploadPercent={uploadPercent} />}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="secondary" onClick={() => { setActionError(null); sample.mutate(); }} disabled={busy}>
+            Carregar dados de exemplo
+          </Button>
+          <a href={apiUrl("/api/samples/demo.zip")} download className={buttonClasses("ghost")}>
+            Baixar ZIP de demonstração
+          </a>
+          <Button variant="danger" className="sm:ml-auto" onClick={() => setConfirmingDelete(true)} disabled={busy || wipe.isPending}>
+            Apagar todos os dados
+          </Button>
+        </div>
+        {confirmingDelete && (
+          <div role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-desc" className="rounded-md border border-red-200 bg-red-50 p-4">
+            <p id="confirm-title" className="font-medium text-red-900">Apagar todos os dados?</p>
+            <p id="confirm-desc" className="mt-1 text-sm text-red-900">
+              Todas as notas importadas serão removidas. Esta ação não pode ser desfeita.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <Button variant="danger" onClick={() => wipe.mutate()} disabled={wipe.isPending}>
+                {wipe.isPending ? "Apagando…" : "Sim, apagar tudo"}
+              </Button>
+              <Button variant="secondary" onClick={() => setConfirmingDelete(false)} disabled={wipe.isPending}>
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {actionError && (
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{actionError}</p>
+      )}
+      {deleted && !jobId && (
+        <p role="status" className="rounded-md border border-teal-200 bg-teal-50 p-3 text-sm text-teal-900">
+          Todos os dados foram apagados.
+        </p>
+      )}
+      {loadError && (
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{loadError}</p>
+      )}
+
+      {job && !isDone(job) && (
+        <Card>
+          <ImportProgress phase="processing" processed={job.processedFiles} total={job.totalFiles} />
+        </Card>
+      )}
+      {job?.status === "FAILED" && (
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          A importação falhou{job.failureMessage ? `: ${job.failureMessage}` : "."}
+        </p>
+      )}
+      {job && isDone(job) && filesQuery.data && <ImportReport job={job} files={filesQuery.data} />}
+      {job && isDone(job) && filesQuery.isError && (
+        <p role="alert" className="text-sm text-red-800">Não foi possível carregar o relatório de arquivos.</p>
+      )}
+    </div>
+  );
+}
