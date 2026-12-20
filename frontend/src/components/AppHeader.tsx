@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 
 const links = [
   { href: "/", label: "Painel" },
@@ -9,8 +10,20 @@ const links = [
   { href: "/importar", label: "Importar" },
 ];
 
+/** usePathname é dado de runtime em rotas dinâmicas (/notas/[id]); o Suspense mantém o shell estático. */
 export function AppHeader() {
-  const pathname = usePathname();
+  return (
+    <Suspense fallback={<HeaderShell pathname="" />}>
+      <CurrentHeader />
+    </Suspense>
+  );
+}
+
+function CurrentHeader() {
+  return <HeaderShell pathname={usePathname()} />;
+}
+
+function HeaderShell({ pathname }: { pathname: string }) {
   return (
     <header className="border-b border-slate-200 bg-white">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">

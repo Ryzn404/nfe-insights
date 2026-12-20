@@ -1,0 +1,115 @@
+"use client";
+
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { InvoiceTable } from "@/components/invoices/InvoiceTable";
+import { Pagination } from "@/components/invoices/Pagination";
+import { Button } from "@/components/ui/Button";
+import { apiGet } from "@/lib/api";
+import { filtersFromSearchParams, filtersToQuery } from "@/lib/filters";
+import type { InvoiceSummary, PageResponse } from "@/lib/types";
+
+const PAGE_SIZE = 20;
+
+export function InvoiceListScreen() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const filters = filtersFromSearchParams(new URLSearchParams(searchParams.toString()));
+  // Na URL a página é 1-based; a API usa índice zero-based.
+  const urlPage = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1);
+  const page = urlPage - 1;
+
+  const [draft, setDraft] = useState(filters.q ?? "");
+
+  const list = useQuery({
+    queryKey: ["invoices", filters, page],
+    queryFn: () => apiGet<PageResponse<InvoiceSummary>>("/api/invoices", { ...filters, page, size: PAGE_SIZE }),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
+
+  function go(nextFilters: typeof filters, nextPage: number) {
+    const params = new URLSearchParams(filtersToQuery(nextFilters));
+    if (nextPage > 0) params.set("page", String(nextPage + 1));
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    go({ ...filters, q: draft.trim() || undefined }, 0);
+  }
+
+  function clear() {
+    setDraft("");
+    go({ ...filters, q: undefined }, 0);
+  }
+
+  const data = list.data;
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-semibold">Notas</h1>
+
+      <form role="search" onSubmit={submit} className="flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-1 basis-64">
+          <label htmlFor="busca" className="mb-1 block text-sm font-medium text-slate-700">
+            Buscar por emitente, CNPJ, número, chave ou produto
+          </label>
+          <input
+            id="busca"
+            type="search"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+          />
+        </div>
+        <Button type="submit">Buscar</Button>
+        {(filters.q || draft) && (
+          <Button variant="ghost" onClick={clear}>
+            Limpar
+          </Button>
+        )}
+      </form>
+
+      {list.isError && !data ? (
+        <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <p>{list.error.message}</p>
+          <Button variant="secondary" className="mt-3" onClick={() => list.refetch()}>
+            Tentar novamente
+          </Button>
+        </div>
+      ) : !data ? (
+        <div aria-busy="true" className="space-y-2">
+          <p role="status" className="sr-only">Carregando notas…</p>
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="h-12 animate-pulse rounded-md bg-slate-200" />
+          ))}
+        </div>
+      ) : (
+        <div aria-busy={list.isFetching} className={`space-y-4 ${list.isFetching ? "opacity-70" : ""}`}>
+          {data.totalPages > 0 && data.page >= data.totalPages ? (
+            <div className="rounded-md border border-slate-200 bg-white p-4 text-sm">
+              <p>Esta página não existe.</p>
+              <Button variant="secondary" className="mt-3" onClick={() => go(filters, data.totalPages - 1)}>
+                Ir para a última página
+              </Button>
+            </div>
+          ) : (
+            <InvoiceTable invoices={data.content} />
+          )}
+          {data.totalElements > 0 && (
+            <Pagination
+              page={data.page}
+              totalPages={data.totalPages}
+              totalElements={data.totalElements}
+              onPageChange={(p) => go(filters, p)}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
