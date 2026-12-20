@@ -6,6 +6,10 @@ spring:
     username: nfe
     password: nfe
 
+# Render, Railway e afins informam a porta em PORT.
+server:
+  port: ${PORT:8080}
+
 app:
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000}
