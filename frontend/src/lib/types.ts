@@ -69,12 +69,45 @@ export type PageResponse<T> = {
 export type InvoiceSummary = {
   id: number;
   accessKey: string;
-  number: string;
-  series: string;
+  number: number;
+  series: number;
   issueDate: string;
   issuerDocument: string;
   issuerName: string;
   issuerUf: string;
   itemCount: number;
   totalCents: number;
+};
+
+export type InvoiceItem = {
+  itemNumber: number;
+  productCode: string;
+  description: string;
+  ncm: string;
+  cfop: string;
+  unit: string;
+  /** Decimal em texto, ex.: "12.5000". */
+  quantity: string;
+  /** Decimal em texto, ex.: "3.1234567890". */
+  unitPrice: string;
+  totalCents: number;
+  taxes: TaxAmounts;
+};
+
+export type InvoiceDetail = {
+  id: number;
+  accessKey: string;
+  number: number;
+  series: number;
+  issuedAt: string;
+  issueDate: string;
+  issuerDocument: string;
+  issuerName: string;
+  issuerUf: string;
+  recipientDocument: string | null;
+  recipientName: string | null;
+  recipientUf: string | null;
+  totalCents: number;
+  taxes: TaxAmounts;
+  items: InvoiceItem[];
 };
