@@ -3,6 +3,8 @@ import {
   formatAccessKey,
   formatBasisPoints,
   formatCents,
+  formatCompactCents,
+  formatDecimal,
   formatDocument,
   formatIsoDate,
   formatMonth,
@@ -37,4 +39,27 @@ describe("máscaras", () => {
     expect(formatAccessKey("35260312345678000190550010000001231000001234")).toBe(
       "3526 0312 3456 7800 0190 5500 1000 0001 2310 0000 1234",
     ));
+});
+
+describe("formatDecimal", () => {
+  it("troca ponto por vírgula e apara zeros até o mínimo", () => {
+    expect(formatDecimal("12.5000", 0)).toBe("12,5");
+    expect(formatDecimal("3.1234567890", 2)).toBe("3,123456789");
+    expect(formatDecimal("10.0000000000", 2)).toBe("10,00");
+    expect(formatDecimal("2", 2)).toBe("2,00");
+  });
+  it("agrupa milhares sem perder precisão em números grandes", () => {
+    expect(formatDecimal("12345678901234567890.1200", 2)).toBe("12.345.678.901.234.567.890,12");
+  });
+  it("devolve o texto original se não for decimal", () => {
+    expect(formatDecimal("abc", 2)).toBe("abc");
+  });
+});
+
+describe("formatCompactCents", () => {
+  it("abrevia valores grandes em reais inteiros", () => {
+    expect(norm(formatCompactCents(0))).toBe("R$ 0");
+    expect(norm(formatCompactCents(1234500))).toBe("R$ 12,3 mil");
+    expect(norm(formatCompactCents(250000000))).toBe("R$ 2,5 mi");
+  });
 });

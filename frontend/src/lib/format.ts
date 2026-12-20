@@ -42,3 +42,30 @@ export function formatDocument(doc: string): string {
 export function formatAccessKey(key: string): string {
   return key.replace(/\s/g, "").replace(/(.{4})/g, "$1 ").trim();
 }
+
+/**
+ * Decimal em texto ("12.5000") -> "12,5", sem passar por ponto flutuante.
+ * Apara zeros à direita até `minFraction` casas; não arredonda.
+ */
+export function formatDecimal(value: string, minFraction = 0): string {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value.trim());
+  if (!m) return value;
+  const [, sign, int, frac = ""] = m;
+  let fraction = frac.replace(/0+$/, "");
+  if (fraction.length < minFraction) fraction = fraction.padEnd(minFraction, "0");
+  const grouped = int.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${sign}${grouped}${fraction ? `,${fraction}` : ""}`;
+}
+
+const compactCurrency = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  notation: "compact",
+  maximumFractionDigits: 1,
+  minimumFractionDigits: 0,
+});
+
+/** Rótulo curto de eixo: centavos -> "R$ 12 mil". Trunca para reais inteiros (só para eixos). */
+export function formatCompactCents(cents: number | bigint): string {
+  return compactCurrency.format(Number(BigInt(cents) / BigInt(100)));
+}
