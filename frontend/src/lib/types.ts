@@ -1,0 +1,80 @@
+export type ImportStatus = "QUEUED" | "RUNNING" | "COMPLETED" | "FAILED";
+
+export type ImportJob = {
+  id: string;
+  status: ImportStatus;
+  origin: "UPLOAD" | "SAMPLE";
+  totalFiles: number;
+  processedFiles: number;
+  importedCount: number;
+  duplicateCount: number;
+  invalidCount: number;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  failureMessage: string | null;
+};
+
+export type ImportOutcome = "IMPORTED" | "DUPLICATE" | "INVALID";
+
+export type ImportFileResult = {
+  index: number;
+  fileName: string;
+  outcome: ImportOutcome;
+  message: string | null;
+  accessKey: string | null;
+  invoiceId: number | null;
+};
+
+export type TaxAmounts = {
+  icmsCents: number;
+  icmsStCents: number;
+  ipiCents: number;
+  pisCents: number;
+  cofinsCents: number;
+  approximateTaxesCents: number;
+};
+
+export type DashboardResponse = {
+  summary: {
+    invoiceCount: number;
+    supplierCount: number;
+    totalCents: number;
+    taxes: TaxAmounts;
+    taxCents: number;
+    taxBurdenBasisPoints: number;
+  };
+  monthly: { month: string; totalCents: number; invoiceCount: number }[];
+  topSuppliers: { document: string; name: string; uf: string; totalCents: number; invoiceCount: number }[];
+  topProducts: { description: string; ncm: string; totalCents: number; itemCount: number }[];
+  topNcm: { ncm: string; sampleDescription: string; totalCents: number; itemCount: number }[];
+  cfops: { cfop: string; description: string | null; totalCents: number; itemCount: number }[];
+};
+
+export type FilterOptions = {
+  suppliers: { document: string; name: string }[];
+  ufs: string[];
+  minDate: string | null;
+  maxDate: string | null;
+};
+
+export type PageResponse<T> = {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+};
+
+export type InvoiceSummary = {
+  id: number;
+  accessKey: string;
+  number: string;
+  series: string;
+  issueDate: string;
+  issuerDocument: string;
+  issuerName: string;
+  issuerUf: string;
+  itemCount: number;
+  totalCents: number;
+};
