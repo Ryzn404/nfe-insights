@@ -1,0 +1,164 @@
+package com.nfeinsights.invoice;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.nfeinsights.nfe.NfeParser;
+import com.nfeinsights.support.IntegrationTest;
+import com.nfeinsights.support.TestInvoices;
+import java.io.ByteArrayInputStream;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+class InvoiceControllerTest extends IntegrationTest {
+
+    @Autowired
+    private InvoiceRepository invoices;
+
+    @Autowired
+    private NfeParser parser;
+
+    @Test
+    void listsPagedNewestFirst() throws Exception {
+        for (int day = 1; day <= 5; day++) {
+            TestInvoices.invoice()
+                    .number(day)
+                    .date(LocalDate.of(2026, 2, day))
+                    .item("Item " + day, "11111111", "5102", 1000L * day)
+                    .save(invoices);
+        }
+
+        mockMvc.perform(get("/api/invoices").param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].number").value(5))
+                .andExpect(jsonPath("$.content[0].issueDate").value("2026-02-05"))
+                .andExpect(jsonPath("$.content[0].itemCount").value(1))
+                .andExpect(jsonPath("$.content[0].totalCents").value(5000))
+                .andExpect(jsonPath("$.content[1].number").value(4))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(5))
+                .andExpect(jsonPath("$.totalPages").value(3));
+
+        mockMvc.perform(get("/api/invoices").param("size", "2").param("page", "2"))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].number").value(1));
+
+        mockMvc.perform(get("/api/invoices").param("size", "5000"))
+                .andExpect(jsonPath("$.size").value(100));
+    }
+
+    @Test
+    void searchMatchesItemDescription() throws Exception {
+        TestInvoices.invoice()
+                .number(1)
+                .item("Papel Sulfite A4", "48025610", "5102", 1000)
+                .save(invoices);
+        TestInvoices.invoice()
+                .number(2)
+                .item("Caneta azul", "96081000", "5102", 2000)
+                .save(invoices);
+
+        mockMvc.perform(get("/api/invoices").param("q", "sulfite"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].number").value(1));
+        // % do usuário é literal, não curinga
+        mockMvc.perform(get("/api/invoices").param("q", "%"))
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void searchMatchesAccessKeyFragment() throws Exception {
+        TestInvoices.invoice()
+                .number(10)
+                .accessKey("35260311222333000181550010000000101234567890")
+                .item("X", "11111111", "5102", 1000)
+                .save(invoices);
+        TestInvoices.invoice().number(11).item("Y", "11111111", "5102", 1000).save(invoices);
+
+        mockMvc.perform(get("/api/invoices").param("q", "0181550010000000101"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].number").value(10));
+        // número exato
+        mockMvc.perform(get("/api/invoices").param("q", "11"))
+                .andExpect(jsonPath("$.content[0].number").value(11));
+    }
+
+    @Test
+    void detailIncludesItemsWithDecimalStrings() throws Exception {
+        var parsed = parser.parse(new ByteArrayInputStream(fixtureBytes("nfeproc-lucro-real.xml")));
+        Invoice saved = invoices.save(Invoice.from(parsed, Instant.parse("2026-12-19T12:00:00Z")));
+
+        mockMvc.perform(get("/api/invoices/" + saved.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(saved.getId()))
+                .andExpect(jsonPath("$.accessKey").value(parsed.accessKey()))
+                .andExpect(jsonPath("$.issueDate").value("2026-03-15"))
+                .andExpect(jsonPath("$.issuerName").value("Distribuidora Exemplo de Papéis Ltda"))
+                .andExpect(jsonPath("$.recipientDocument").value("58290133000120"))
+                .andExpect(jsonPath("$.totalCents").value(286681))
+                .andExpect(jsonPath("$.taxes.icmsCents").value(parsed.taxes().icmsCents()))
+                .andExpect(jsonPath("$.items.length()").value(3))
+                .andExpect(jsonPath("$.items[0].itemNumber").value(1))
+                .andExpect(jsonPath("$.items[0].ncm").value("48025610"))
+                .andExpect(jsonPath("$.items[0].quantity").isString())
+                .andExpect(jsonPath("$.items[2].unitPrice").value("45.3333333333"))
+                .andExpect(jsonPath("$.items[2].taxes.icmsCents")
+                        .value(parsed.items().get(2).taxes().icmsCents()));
+    }
+
+    @Test
+    void unknownInvoiceIs404() throws Exception {
+        mockMvc.perform(get("/api/invoices/999999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Nota não encontrada."));
+    }
+
+    @Test
+    void deleteAllIsRefusedWhileAnImportIsRunning() throws Exception {
+        TestInvoices.invoice().item("X", "11111111", "5102", 1000).save(invoices);
+        jdbc.sql("INSERT INTO import_job (id, origin, status, total_files, processed_files, imported_count,"
+                        + " duplicate_count, invalid_count, created_at) VALUES (:id, 'UPLOAD', 'RUNNING',"
+                        + " 10, 3, 3, 0, 0, :createdAt)")
+                .param("id", UUID.randomUUID())
+                .param("createdAt", OffsetDateTime.now())
+                .update();
+
+        mockMvc.perform(delete("/api/invoices"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail")
+                        .value("Há uma importação em andamento. Aguarde ela terminar para apagar os dados."));
+
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM invoice").query(Long.class).single())
+                .isEqualTo(1);
+    }
+
+    @Test
+    void deleteAllEmptiesDatabase() throws Exception {
+        TestInvoices.invoice().item("X", "11111111", "5102", 1000).save(invoices);
+        jdbc.sql("INSERT INTO import_job (id, origin, status, total_files, processed_files, imported_count,"
+                        + " duplicate_count, invalid_count, created_at) VALUES (:id, 'UPLOAD', 'COMPLETED',"
+                        + " 0, 0, 0, 0, 0, :createdAt)")
+                .param("id", UUID.randomUUID())
+                .param("createdAt", OffsetDateTime.now())
+                .update();
+
+        mockMvc.perform(delete("/api/invoices")).andExpect(status().isNoContent());
+
+        for (String table : new String[] {"invoice", "invoice_item", "import_job", "import_file_result"}) {
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM " + table)
+                            .query(Long.class)
+                            .single())
+                    .as(table)
+                    .isZero();
+        }
+    }
+}
