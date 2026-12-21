@@ -4,22 +4,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nfeinsights.invoice.InvoiceRepository;
 import com.nfeinsights.support.IntegrationTest;
+import com.nfeinsights.support.TestInvoices;
 import java.io.Closeable;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ImportProcessorTest extends IntegrationTest {
 
@@ -36,6 +41,9 @@ class ImportProcessorTest extends IntegrationTest {
 
     @Autowired
     private InvoiceRepository invoices;
+
+    @Autowired
+    private TransactionTemplate transaction;
 
     @Test
     void importsValidAndReportsInvalidWithReason() {
@@ -200,6 +208,34 @@ class ImportProcessorTest extends IntegrationTest {
         }
         assertThat(outcomes).containsExactlyInAnyOrder(FileOutcome.IMPORTED, FileOutcome.DUPLICATE);
         assertThat(invoices.count()).isEqualTo(1);
+    }
+
+    @Test
+    void aLongLockOnTheSameKeyDoesNotStopTheBatch() throws Exception {
+        CountDownLatch inserted = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> slowTransaction = executor.submit(() -> transaction.executeWithoutResult(status -> {
+                TestInvoices.invoice()
+                        .accessKey(LUCRO_REAL_KEY)
+                        .item("A", "11111111", "5102", 1000)
+                        .save(invoices);
+                invoices.flush(); // sem isto o insert, e a trava, só viriam no commit
+                inserted.countDown();
+                LockSupport.parkNanos(Duration.ofSeconds(3).toNanos()); // mais do que o H2 espera pela trava
+            }));
+            assertThat(inserted.await(10, TimeUnit.SECONDS)).isTrue();
+
+            ImportJob job = run(
+                    file("1.xml", fixtureBytes("nfeproc-lucro-real.xml")),
+                    file("2.xml", fixtureBytes("nfe-sem-proc-simples.xml")));
+
+            slowTransaction.get();
+            assertThat(job.getStatus()).isEqualTo(ImportStatus.COMPLETED);
+            List<ImportFileResult> report = results.findByJobIdOrderByFileIndex(job.getId());
+            // O H2 desiste da trava (inválida); o PostgreSQL espera o commit e encontra a nota (duplicada).
+            assertThat(report.get(0).getOutcome()).isIn(FileOutcome.INVALID, FileOutcome.DUPLICATE);
+            assertThat(report.get(1).getOutcome()).isEqualTo(FileOutcome.IMPORTED);
+        }
     }
 
     private static ImportSource source(Supplier<Iterator<ImportFile>> files, Closeable cleanup) {
