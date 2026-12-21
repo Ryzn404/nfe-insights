@@ -16,13 +16,13 @@ export function KpiCards({ summary }: { summary: DashboardResponse["summary"] })
     <dl className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-5">
       {kpis.map((kpi) => (
         <Card key={kpi.label} className="p-4">
-          <div>
-            <dt className="text-sm text-slate-600">{kpi.label}</dt>
-            <dd data-testid="kpi-value" className="mt-1 text-2xl font-semibold tabular text-slate-900">
+          <dt className="text-sm text-slate-600">{kpi.label}</dt>
+          <dd className="mt-1">
+            <span data-testid="kpi-value" className="block text-2xl font-semibold tabular text-slate-900">
               {kpi.value}
-            </dd>
-            {kpi.hint && <p className="mt-1 text-xs text-slate-600">{kpi.hint}</p>}
-          </div>
+            </span>
+            {kpi.hint && <span className="mt-1 block text-xs text-slate-600">{kpi.hint}</span>}
+          </dd>
         </Card>
       ))}
     </dl>

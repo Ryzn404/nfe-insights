@@ -27,7 +27,7 @@ export function Tabs({ label, tabs }: { label: string; tabs: TabDef[] }) {
 
   return (
     <div>
-      <div role="tablist" aria-label={label} className="mb-3 flex gap-1">
+      <div role="tablist" aria-label={label} className="mb-3 flex flex-wrap gap-1">
         {tabs.map((t, i) => (
           <button
             key={t.id}

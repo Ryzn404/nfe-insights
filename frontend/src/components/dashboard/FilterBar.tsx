@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { filtersFromSearchParams, filtersToQuery, type Filters } from "@/lib/filters";
@@ -14,6 +15,7 @@ export function FilterBar({ options }: { options?: FilterOptions }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const filters = filtersFromSearchParams(new URLSearchParams(searchParams.toString()));
+  const firstFieldRef = useRef<HTMLInputElement>(null);
   const hasFilters = Object.keys(filters).length > 0;
 
   function update(patch: Partial<Filters>) {
@@ -33,6 +35,7 @@ export function FilterBar({ options }: { options?: FilterOptions }) {
         <label htmlFor="filtro-de" className="mb-1 block text-sm font-medium text-slate-700">De</label>
         <input
           id="filtro-de"
+          ref={firstFieldRef}
           type="date"
           className={fieldClass}
           value={filters.from ?? ""}
@@ -79,7 +82,16 @@ export function FilterBar({ options }: { options?: FilterOptions }) {
         </select>
       </div>
       <div className="col-span-2 md:col-span-1">
-        <Button variant="secondary" className="w-full" disabled={!hasFilters} onClick={() => router.replace(pathname, { scroll: false })}>
+        <Button
+          variant="secondary"
+          className="w-full"
+          disabled={!hasFilters}
+          onClick={() => {
+            // "Limpar" fica desabilitado depois do clique; o foco vai para o primeiro campo.
+            firstFieldRef.current?.focus();
+            router.replace(pathname, { scroll: false });
+          }}
+        >
           Limpar
         </Button>
       </div>
