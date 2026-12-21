@@ -13,12 +13,12 @@ export function KpiCards({ summary }: { summary: DashboardResponse["summary"] })
     { label: "Carga tributária", value: formatBasisPoints(summary.taxBurdenBasisPoints), hint: "Impostos sobre o total" },
   ];
   return (
-    <dl className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-5">
+    <dl className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       {kpis.map((kpi) => (
         <Card key={kpi.label} className="p-4">
           <dt className="text-sm text-slate-600">{kpi.label}</dt>
           <dd className="mt-1">
-            <span data-testid="kpi-value" className="block text-2xl font-semibold tabular text-slate-900">
+            <span data-testid="kpi-value" className="block text-2xl font-semibold tabular text-slate-900 xl:text-xl">
               {kpi.value}
             </span>
             {kpi.hint && <span className="mt-1 block text-xs text-slate-600">{kpi.hint}</span>}
