@@ -62,4 +62,11 @@ describe("formatCompactCents", () => {
     expect(norm(formatCompactCents(1234500))).toBe("R$ 12,3 mil");
     expect(norm(formatCompactCents(250000000))).toBe("R$ 2,5 mi");
   });
+
+  it("não lança com número fracionário (tick de eixo com poucos centavos)", () => {
+    expect(() => formatCompactCents(0.25)).not.toThrow();
+    expect(norm(formatCompactCents(0.25))).toBe("R$ 0");
+    expect(norm(formatCompactCents(150.5))).toBe("R$ 1");
+    expect(norm(formatCompactCents(Number.NaN))).toBe("R$ 0");
+  });
 });

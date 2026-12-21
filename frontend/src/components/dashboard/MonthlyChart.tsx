@@ -18,6 +18,7 @@ export function MonthlyChart({ data }: { data: DashboardResponse["monthly"] }) {
             <CartesianGrid vertical={false} stroke={GRID} />
             <XAxis dataKey="label" tick={{ fill: AXIS, fontSize: 12 }} tickLine={false} axisLine={{ stroke: GRID }} interval="preserveStartEnd" minTickGap={12} />
             <YAxis
+              allowDecimals={false}
               tick={{ fill: AXIS, fontSize: 12 }}
               tickLine={false}
               axisLine={false}
