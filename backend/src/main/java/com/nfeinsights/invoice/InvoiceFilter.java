@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Filtro único compartilhado pelo painel, pela lista de notas e pela exportação. Campos nulos ou em branco são
@@ -14,6 +15,12 @@ import java.util.Map;
 public record InvoiceFilter(LocalDate from, LocalDate to, String issuerDocument, String uf, String query) {
 
     public static final InvoiceFilter NONE = new InvoiceFilter(null, null, null, null, null);
+
+    /** Dígitos com a pontuação que a tela usa: "11.222.333/0001-81" ou a chave em grupos de 4. */
+    private static final Pattern FORMATTED_DIGITS = Pattern.compile("[\\d\\s./-]+");
+
+    /** Menor trecho formatado que vale a pena comparar só pelos dígitos: a raiz do CNPJ. */
+    private static final int MIN_FORMATTED_DIGITS = 8;
 
     /** Monta o WHERE para a tabela {@code invoice} com o apelido informado. SQL portável (H2 e PostgreSQL). */
     public SqlWhere where(String alias) {
@@ -47,6 +54,12 @@ public record InvoiceFilter(LocalDate from, LocalDate to, String issuerDocument,
                 search.append(" OR " + alias + ".invoice_number = :qNumber");
                 params.put("qNumber", number);
             }
+            String digits = formattedDigits(text);
+            if (digits != null) {
+                search.append(
+                        " OR " + alias + ".issuer_document LIKE :qDigits OR " + alias + ".access_key LIKE :qDigits");
+                params.put("qDigits", "%" + digits + "%");
+            }
             search.append(" OR EXISTS (SELECT 1 FROM invoice_item qi WHERE qi.invoice_id = " + alias + ".id"
                     + " AND LOWER(qi.description) LIKE :qLike ESCAPE '\\')");
             search.append(")");
@@ -66,6 +79,15 @@ public record InvoiceFilter(LocalDate from, LocalDate to, String issuerDocument,
             return null;
         }
         return Integer.valueOf(text);
+    }
+
+    /** Um texto curto como "1/2" fica de fora: a chave tem 44 dígitos e "12" casaria com quase todas as notas. */
+    private static String formattedDigits(String text) {
+        if (!FORMATTED_DIGITS.matcher(text).matches()) {
+            return null;
+        }
+        String digits = text.replaceAll("\\D", "");
+        return digits.length() < MIN_FORMATTED_DIGITS || digits.equals(text) ? null : digits;
     }
 
     private static boolean hasText(String value) {

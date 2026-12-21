@@ -161,4 +161,26 @@ class InvoiceControllerTest extends IntegrationTest {
                     .isZero();
         }
     }
+
+    @Test
+    void searchMatchesCnpjAndKeyAsShownOnScreen() throws Exception {
+        String key = "35260311222333000181550010000000011000000019";
+        TestInvoices.invoice()
+                .accessKey(key)
+                .issuer("11222333000181", "Fornecedor Pontuado", "SP")
+                .item("A", "11111111", "5102", 1000)
+                .save(invoices);
+        TestInvoices.invoice()
+                .issuer("99888777000166", "Outro", "SP")
+                .item("B", "11111111", "5102", 1000)
+                .save(invoices);
+
+        for (String query :
+                new String[] {"11.222.333/0001-81", "3526 0311 2223 3300 0181 5500 1000 0000 0110 0000 0019"}) {
+            mockMvc.perform(get("/api/invoices").param("q", query))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.content[0].accessKey").value(key));
+        }
+    }
 }
