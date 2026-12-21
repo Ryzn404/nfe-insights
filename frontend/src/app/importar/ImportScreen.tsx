@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DropZone } from "@/components/import/DropZone";
 import { ImportProgress } from "@/components/import/ImportProgress";
 import { ImportReport } from "@/components/import/ImportReport";
@@ -24,6 +24,9 @@ export function ImportScreen() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleted, setDeleted] = useState(false);
+  const deleteTriggerRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
 
   const jobQuery = useQuery({
     queryKey: ["import-job", jobId],
@@ -74,6 +77,19 @@ export function ImportScreen() {
     },
   });
 
+  // Ao abrir a confirmação, o foco vai para o botão seguro; ao fechar, volta ao gatilho
+  // (assim que ele deixar de estar desabilitado, p. ex. depois de apagar).
+  const wiping = wipe.isPending;
+  useEffect(() => {
+    if (confirmingDelete) {
+      restoreFocus.current = true;
+      cancelRef.current?.focus();
+    } else if (restoreFocus.current && !wiping && deleteTriggerRef.current && !deleteTriggerRef.current.disabled) {
+      restoreFocus.current = false;
+      deleteTriggerRef.current.focus();
+    }
+  }, [confirmingDelete, wiping]);
+
   function handleFiles(files: File[]) {
     setActionError(null);
     const result = validateSelection(files);
@@ -106,12 +122,20 @@ export function ImportScreen() {
           <a href={apiUrl("/api/samples/demo.zip")} download className={buttonClasses("ghost")}>
             Baixar ZIP de demonstração
           </a>
-          <Button variant="danger" className="sm:ml-auto" onClick={() => setConfirmingDelete(true)} disabled={busy || wipe.isPending}>
+          <Button ref={deleteTriggerRef} variant="danger" className="sm:ml-auto" onClick={() => setConfirmingDelete(true)} disabled={busy || wipe.isPending}>
             Apagar todos os dados
           </Button>
         </div>
         {confirmingDelete && (
-          <div role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-desc" className="rounded-md border border-red-200 bg-red-50 p-4">
+          <div
+            role="alertdialog"
+            aria-labelledby="confirm-title"
+            aria-describedby="confirm-desc"
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !wipe.isPending) setConfirmingDelete(false);
+            }}
+            className="rounded-md border border-red-200 bg-red-50 p-4"
+          >
             <p id="confirm-title" className="font-medium text-red-900">Apagar todos os dados?</p>
             <p id="confirm-desc" className="mt-1 text-sm text-red-900">
               Todas as notas importadas serão removidas. Esta ação não pode ser desfeita.
@@ -120,7 +144,7 @@ export function ImportScreen() {
               <Button variant="danger" onClick={() => wipe.mutate()} disabled={wipe.isPending}>
                 {wipe.isPending ? "Apagando…" : "Sim, apagar tudo"}
               </Button>
-              <Button variant="secondary" onClick={() => setConfirmingDelete(false)} disabled={wipe.isPending}>
+              <Button ref={cancelRef} variant="secondary" onClick={() => setConfirmingDelete(false)} disabled={wipe.isPending}>
                 Cancelar
               </Button>
             </div>

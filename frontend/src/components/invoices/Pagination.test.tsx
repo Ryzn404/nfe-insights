@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Pagination } from "./Pagination";
 
@@ -15,6 +16,28 @@ describe("Pagination", () => {
     render(<Pagination page={2} totalPages={3} totalElements={50} onPageChange={() => {}} />);
     expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Anterior" })).toBeEnabled();
+  });
+
+  it("ao chegar na última página, o foco sai do botão desabilitado para Anterior", async () => {
+    function Harness() {
+      const [page, setPage] = useState(1);
+      return <Pagination page={page} totalPages={3} totalElements={50} onPageChange={setPage} />;
+    }
+    render(<Harness />);
+    await userEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Anterior" })).toHaveFocus();
+  });
+
+  it("ao chegar na primeira página, o foco vai para Próxima", async () => {
+    function Harness() {
+      const [page, setPage] = useState(1);
+      return <Pagination page={page} totalPages={3} totalElements={50} onPageChange={setPage} />;
+    }
+    render(<Harness />);
+    await userEvent.click(screen.getByRole("button", { name: "Anterior" }));
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Próxima" })).toHaveFocus();
   });
 
   it("chama onPageChange com o índice da página", async () => {

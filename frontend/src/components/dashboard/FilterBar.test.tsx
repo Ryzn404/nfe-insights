@@ -59,4 +59,15 @@ describe("FilterBar", () => {
     await userEvent.click(screen.getByRole("button", { name: "Limpar" }));
     expect(replace).toHaveBeenCalledWith("/", { scroll: false });
   });
+
+  it("depois de Limpar, o foco vai para o primeiro campo dos filtros", async () => {
+    search = "from=2026-02-01&uf=RS";
+    const { rerender } = render(<FilterBar options={options} />);
+    const clear = screen.getByRole("button", { name: "Limpar" });
+    await userEvent.click(clear);
+    search = "";
+    rerender(<FilterBar options={options} />);
+    expect(clear).toBeDisabled();
+    expect(screen.getByLabelText("De")).toHaveFocus();
+  });
 });

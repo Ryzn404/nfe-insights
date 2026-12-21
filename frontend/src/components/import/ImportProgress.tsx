@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 
 type Props =
@@ -15,10 +16,20 @@ export function ImportProgress(props: Props) {
     props.phase === "uploading"
       ? `Enviando arquivos… ${Math.round(props.uploadPercent)}%`
       : `Processando ${props.processed} de ${props.total} arquivos`;
+  // A barra atualiza a cada consulta; a região live só muda quando a fase muda
+  // ou o progresso cruza um múltiplo de 10 pontos percentuais.
+  const bucket = Math.floor(percent / 10);
+  const [announced, setAnnounced] = useState({ phase: props.phase, bucket, text });
+  let live = announced;
+  if (announced.phase !== props.phase || announced.bucket !== bucket) {
+    live = { phase: props.phase, bucket, text };
+    setAnnounced(live);
+  }
   return (
     <div className="space-y-2">
-      <p aria-live="polite" className="text-sm font-medium tabular-nums text-slate-800">
-        <span>{text}</span>
+      <p className="text-sm font-medium tabular-nums text-slate-800">
+        <span aria-hidden="true">{text}</span>
+        <span aria-live="polite" className="sr-only">{live.text}</span>
       </p>
       <ProgressBar value={percent} label={props.phase === "uploading" ? "Envio dos arquivos" : "Processamento das notas"} />
     </div>

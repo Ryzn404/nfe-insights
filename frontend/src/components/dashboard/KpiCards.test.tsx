@@ -27,6 +27,20 @@ describe("KpiCards", () => {
     expect(valueOf("Carga tributária")).toBe("17,35%");
   });
 
+  it("cada grupo do dl é um único div com dt e dd, e a dica fica dentro do dd", () => {
+    const { container } = render(<KpiCards summary={summary} />);
+    const dl = container.querySelector("dl") as HTMLElement;
+    for (const child of Array.from(dl.children)) {
+      expect(child.tagName).toBe("DIV");
+      expect(child.querySelectorAll(":scope > dt")).toHaveLength(1);
+      expect(child.querySelectorAll(":scope > dd").length).toBeGreaterThanOrEqual(1);
+      expect(child.querySelector("p")).toBeNull();
+    }
+    const term = screen.getByText("Carga tributária");
+    const group = term.parentElement as HTMLElement;
+    expect(within(group).getByText("Impostos sobre o total").closest("dd")).not.toBeNull();
+  });
+
   it("mostra contagens de notas e fornecedores", () => {
     render(<KpiCards summary={summary} />);
     expect(valueOf("Notas")).toBe("1.234");
