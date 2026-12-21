@@ -144,7 +144,7 @@ public class SampleDataGenerator {
             icms = percentOf(total, icmsRate);
             if (product.substitution()) {
                 situation = IcmsSituation.CST_10;
-                mva = ST_MVA;
+                mva = interstate ? adjustedMargin(ST_MVA, INTERSTATE_ICMS, INTERNAL_ICMS) : ST_MVA;
                 stRate = INTERNAL_ICMS;
                 stBase = percentOf(total + ipi, 10_000 + mva);
                 icmsSt = Math.max(0, percentOf(stBase, stRate) - icms);
@@ -182,6 +182,16 @@ public class SampleDataGenerator {
             return prefix + (supplier.industry() ? "401" : interstate ? "403" : "405");
         }
         return prefix + (supplier.industry() ? "101" : "102");
+    }
+
+    /**
+     * MVA ajustada das compras interestaduais: [(1 + MVA) x (1 - alíquota interestadual) / (1 - alíquota interna)] - 1.
+     * Compensa o ICMS menor na origem, para a mercadoria chegar ao destino com a mesma carga da compra interna.
+     */
+    private static int adjustedMargin(int margin, int interstateRate, int internalRate) {
+        long numerator = (10_000L + margin) * (10_000 - interstateRate);
+        long denominator = 10_000 - internalRate;
+        return Math.toIntExact((numerator + denominator / 2) / denominator - 10_000);
     }
 
     /** Percentual em pontos-base com arredondamento meio-para-cima, só com inteiros. */
