@@ -96,6 +96,15 @@ export function DashboardScreen() {
         </a>
       </div>
 
+      {options.isError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          <p>Não foi possível carregar as opções de filtro (fornecedores e UFs). Os demais filtros e o painel continuam disponíveis.</p>
+          <Button variant="secondary" onClick={() => options.refetch()} disabled={options.isFetching}>
+            Tentar novamente
+          </Button>
+        </div>
+      )}
+
       <FilterBar options={options.data} />
 
       <div aria-busy={dashboard.isFetching} className={dashboard.isFetching ? "opacity-70 transition-opacity" : "transition-opacity"}>

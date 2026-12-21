@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { InvoiceTable } from "@/components/invoices/InvoiceTable";
 import { Pagination } from "@/components/invoices/Pagination";
 import { Button } from "@/components/ui/Button";
@@ -21,7 +21,16 @@ export function InvoiceListScreen() {
   const urlPage = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1);
   const page = urlPage - 1;
 
-  const [draft, setDraft] = useState(filters.q ?? "");
+  // O campo guarda um rascunho, mas é ressincronizado quando o `q` da URL muda
+  // (ajuste de estado durante a renderização, sem efeito).
+  const urlQ = filters.q ?? "";
+  const [draft, setDraft] = useState(urlQ);
+  const [syncedQ, setSyncedQ] = useState(urlQ);
+  if (syncedQ !== urlQ) {
+    setSyncedQ(urlQ);
+    setDraft(urlQ);
+  }
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const list = useQuery({
     queryKey: ["invoices", filters, page],
@@ -44,6 +53,7 @@ export function InvoiceListScreen() {
 
   function clear() {
     setDraft("");
+    searchRef.current?.focus();
     go({ ...filters, q: undefined }, 0);
   }
 
@@ -60,6 +70,7 @@ export function InvoiceListScreen() {
           </label>
           <input
             id="busca"
+            ref={searchRef}
             type="search"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
