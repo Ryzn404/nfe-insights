@@ -65,7 +65,11 @@ const compactCurrency = new Intl.NumberFormat("pt-BR", {
   minimumFractionDigits: 0,
 });
 
-/** Rótulo curto de eixo: centavos -> "R$ 12 mil". Trunca para reais inteiros (só para eixos). */
+/**
+ * Rótulo curto de eixo: centavos -> "R$ 12 mil". Trunca para reais inteiros (só para eixos).
+ * Aceita número não inteiro (ticks de eixo) sem lançar.
+ */
 export function formatCompactCents(cents: number | bigint): string {
-  return compactCurrency.format(Number(BigInt(cents) / BigInt(100)));
+  const reais = typeof cents === "bigint" ? Number(cents / BigInt(100)) : Math.trunc(cents / 100);
+  return compactCurrency.format(Number.isFinite(reais) ? reais : 0);
 }
