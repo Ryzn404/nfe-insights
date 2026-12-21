@@ -146,7 +146,7 @@ public class NfeParser {
             throw new InvalidNfeException("NCM inválido em " + prod.path() + ": " + ncm);
         }
         return new ParsedItem(
-                integer(det.attribute("nItem"), det.path() + "/@nItem"),
+                itemNumber(det),
                 prod.text("cProd"),
                 prod.text("xProd"),
                 ncm,
@@ -228,6 +228,15 @@ public class NfeParser {
         } catch (DateTimeParseException e) {
             throw new InvalidNfeException("Data inválida em " + node.path() + "/" + name + ": " + value, e);
         }
+    }
+
+    private static int itemNumber(XmlNode det) {
+        String location = det.path() + "/@nItem";
+        String value = det.attribute("nItem");
+        if (value.isBlank()) {
+            throw new InvalidNfeException("Atributo obrigatório ausente: " + location);
+        }
+        return integer(value, location);
     }
 
     private static int integer(XmlNode node, String name) {

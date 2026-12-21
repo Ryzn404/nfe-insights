@@ -176,7 +176,9 @@ class NfeParserTest {
 
     @Test
     void rejectsItemWithoutNumber() {
-        assertInvalid(fixtureText("nfeproc-lucro-real.xml").replaceFirst("<det nItem=\"1\">", "<det>"), "nItem");
+        String xml = fixtureText("nfeproc-lucro-real.xml");
+        assertInvalid(xml.replaceFirst("<det nItem=\"1\">", "<det>"), "Atributo obrigatório ausente: det[1]/@nItem");
+        assertInvalid(xml.replaceFirst("nItem=\"1\"", "nItem=\"um\""), "Número inválido em det[1]/@nItem: um");
     }
 
     @Test
