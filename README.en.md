@@ -35,7 +35,7 @@ In Brazil every sale between companies comes with an NF-e, a signed XML document
 
 ## Running it
 
-You need JDK 21 and Node.js 20.9 or newer. No Docker or database install: in development the backend uses a file-based H2 database.
+You need JDK 21 and Node.js 24.15 or newer (on the 22 line, 22.22.2 or newer). No Docker or database install: in development the backend uses a file-based H2 database.
 
 ```bash
 git clone https://github.com/Ryzn404/nfe-insights.git
@@ -80,20 +80,20 @@ An upload becomes a *job*: files are copied to a temporary folder, the API answe
 
 - **Money in cents (`long`), percentages in basis points.** No `double` for money. Quantity and unit price stay `BigDecimal` with the scale the layout defines (4 and 10 places) and reach the frontend as strings, so no precision is lost on the way.
 - **The access key identifies an invoice.** It has 44 digits with a validated mod-11 check digit. The column is unique in the database, so a duplicate is rejected even across two imports running at the same time: the unique-constraint violation becomes "duplicate" in the report, not an error.
-- **One transaction per file.** A broken XML does not take down the other 1,999. Job counters go up with `UPDATE ... SET x = x + 1`, without reading and rewriting the entity.
-- **A hardened DOM parser instead of JAXB.** A purchase invoice is a few KB, and DOM keeps the field-by-field mapping explicit, with messages such as "Required field missing: emit/xNome". DOCTYPE is refused (XXE protection) and each file is capped at 5 MB.
-- **ZIP files are streamed and distrusted.** A byte limit per entry guards against zip bombs, folders and hidden files are skipped (`__MACOSX/`, `.DS_Store`), and names fall back to IBM437 when the ZIP does not flag UTF-8 (which is what Windows' built-in compressor does).
+- **One transaction per file.** A broken XML does not take down the other 1,999: any failure while reading or saving a file becomes an "invalid" row in the report, and the batch goes on. Job counters go up with `UPDATE ... SET x = x + 1`, without reading and rewriting the entity.
+- **A hardened DOM parser instead of JAXB.** A purchase invoice is a few KB, and DOM keeps the field-by-field mapping explicit, with messages such as "Required field missing: emit/xNome". DOCTYPE is refused (XXE protection), depth is limited to 100 levels and each file is capped at 5 MB. Numbers are checked against the layout before they become a `BigDecimal`, because `1E+100000000` fits in 12 bytes and would tie up the CPU.
+- **ZIP files are streamed and distrusted.** A byte limit per entry guards against zip bombs, folders and hidden files are skipped (`__MACOSX/`, `.DS_Store`), and listing stops as soon as it passes the file limit. Accented names are read as code page 850 when the ZIP does not flag UTF-8 (which is what Windows' built-in compressor does in Portuguese).
 - **Polling instead of SSE.** Asking for the job every 500 ms is simple, works behind any proxy and recovers on its own if the tab reloads. If the server restarts mid-import, the job is marked as failed instead of "running" forever.
 - **JPA to write, SQL to analyze.** Dashboard aggregations are explicit SQL with `JdbcClient` over a single filter shared by the dashboard, the list and the export. The SQL is portable: CI runs the same suite against H2 and PostgreSQL 17.
 - **H2 in PostgreSQL mode for dev and tests.** The project runs and tests without Docker. The cost is missing dialect differences locally, which is why CI has a job with a real PostgreSQL.
 - **A streamed spreadsheet.** SXSSF keeps only 100 rows in memory and writes straight to the response. Columns have fixed widths because auto-sizing would need fonts installed in the container.
-- **Deterministic sample data.** The same seed produces the same invoices, with fictitious CNPJs that have valid check digits and taxes consistent with each regime (18% intrastate and 12% interstate ICMS, ST with a 40% markup, IPI only for manufacturers outside the Simples Nacional regime).
+- **Deterministic sample data.** The same seed with the same end date produces the same invoices, with fictitious CNPJs that have valid check digits and taxes consistent with each regime (18% intrastate and 12% interstate ICMS, ST with a 40% markup, IPI only for manufacturers outside the Simples Nacional regime).
 
-**Out of scope:** querying SEFAZ (the tax authority), digital signature validation, NFC-e and CT-e documents, login and multiple companies.
+**Out of scope:** querying SEFAZ (the tax authority), digital signature validation, NFC-e and CT-e documents, login and multiple companies. The dashboard counts every imported invoice as a purchase: it does not separate returns, denied invoices or the company's own sales.
 
 ## Deployment
 
-The project is not deployed anywhere. This is the suggested path, using free tiers:
+The project is not deployed anywhere. The API has no login, so anyone with the link can import, export and delete everything: publish it with fictitious data only. This is the suggested path, using free tiers:
 
 1. **Database (Neon or any managed PostgreSQL).** Create a project and note host, database, user and password. The JDBC URL looks like `jdbc:postgresql://<host>/<database>?sslmode=require`. Flyway creates the tables on first start.
 2. **Backend (Render or Railway).** Create a service from this repository using `backend/Dockerfile` (root directory `backend`). The image already enables the `prod` profile, and the port comes from the `PORT` variable the platform sets. Configure:
@@ -106,7 +106,7 @@ The project is not deployed anywhere. This is the suggested path, using free tie
 ## Next steps
 
 - **IBS and CBS from the tax reform.** Complementary Law 214/2025 added new groups to the NF-e layout from 2026 on. They are ignored today; the next step is to extract them and show the transition on the dashboard.
-- **Alphanumeric CNPJ.** New CNPJs get letters from July 2026 (IN RFB 2,229/2024), and the access key changes with them. Validation currently accepts digits only.
+- **Alphanumeric CNPJ.** New CNPJs have had letters since July 2026 (IN RFB 2,229/2024), and the access key changes with them. Validation currently accepts digits only, so invoices from those companies show up as invalid in the report.
 - **Progress over SSE** instead of polling, once more than one person watches the same job.
 - Login and per-company data, to serve an accounting firm with many clients.
 
