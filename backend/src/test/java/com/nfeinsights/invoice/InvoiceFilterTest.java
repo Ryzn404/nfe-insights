@@ -57,4 +57,15 @@ class InvoiceFilterTest {
 
         assertThat(where.params()).containsEntry("qLike", "%50\\%\\_off\\\\%");
     }
+
+    @Test
+    void onlyLongFormattedNumbersAreComparedByDigits() {
+        assertThat(new InvoiceFilter(null, null, null, null, "11.222.333")
+                        .where("i")
+                        .params())
+                .containsEntry("qDigits", "%11222333%");
+        assertThat(new InvoiceFilter(null, null, null, null, "1/2").where("i").params())
+                .as("\"12\" casaria com a chave de quase todas as notas")
+                .doesNotContainKey("qDigits");
+    }
 }
