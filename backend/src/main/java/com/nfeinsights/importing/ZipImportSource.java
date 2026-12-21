@@ -5,7 +5,6 @@ import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.zip.ZipEntry;
@@ -18,34 +17,46 @@ import java.util.zip.ZipFile;
  */
 public final class ZipImportSource implements ImportSource {
 
-    /** ZIPs criados no Windows sem a flag UTF-8 costumam usar a codificação do DOS nos nomes. */
-    private static final Charset LEGACY_ZIP_CHARSET = Charset.forName("IBM437");
+    /** O compactador do Windows em português grava os nomes na página de código 850, sem a flag UTF-8. */
+    private static final Charset LEGACY_ZIP_CHARSET = Charset.forName("IBM850");
 
     private final ZipFile zip;
     private final String displayName;
     private final long maxEntryBytes;
     private final List<? extends ZipEntry> entries;
 
-    private ZipImportSource(ZipFile zip, String displayName, long maxEntryBytes) {
+    private ZipImportSource(ZipFile zip, String displayName, long maxEntryBytes, int maxFiles) {
         this.zip = zip;
         this.displayName = displayName;
         this.maxEntryBytes = maxEntryBytes;
-        this.entries = Collections.list(zip.entries()).stream()
+        this.entries = zip.stream()
                 .filter(ZipImportSource::isRegularFile)
+                .limit(maxFiles + 1L)
                 .toList();
     }
 
-    public static ZipImportSource open(Path path, String displayName, long maxEntryBytes) throws IOException {
+    /**
+     * Abre o ZIP e lista até {@code maxFiles + 1} arquivos: o bastante para quem chama recusar o envio, sem guardar na
+     * memória as centenas de milhares de entradas vazias que cabem em 50 MB.
+     */
+    public static ZipImportSource open(Path path, String displayName, long maxEntryBytes, int maxFiles)
+            throws IOException {
         ZipFile zip;
         try {
-            zip = new ZipFile(path.toFile(), StandardCharsets.UTF_8);
-            Collections.list(zip.entries()); // força a leitura dos nomes para detectar codificação inválida
-        } catch (IllegalArgumentException e) {
-            zip = new ZipFile(path.toFile(), LEGACY_ZIP_CHARSET);
+            zip = openZip(path);
         } catch (ZipException e) {
             throw new ZipException("Não foi possível abrir " + displayName + ": arquivo ZIP inválido ou corrompido");
         }
-        return new ZipImportSource(zip, displayName, maxEntryBytes);
+        return new ZipImportSource(zip, displayName, maxEntryBytes, maxFiles);
+    }
+
+    private static ZipFile openZip(Path path) throws IOException {
+        try {
+            return new ZipFile(path.toFile(), StandardCharsets.UTF_8);
+        } catch (ZipException e) {
+            // O JDK recusa o ZIP inteiro se um nome não for UTF-8. Um ZIP corrompido falha de novo aqui.
+            return new ZipFile(path.toFile(), LEGACY_ZIP_CHARSET);
+        }
     }
 
     private static boolean isRegularFile(ZipEntry entry) {

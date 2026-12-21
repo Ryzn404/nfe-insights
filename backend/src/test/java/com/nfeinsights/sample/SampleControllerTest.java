@@ -71,7 +71,8 @@ class SampleControllerTest extends IntegrationTest {
                 .hasSize(3);
 
         Path file = Files.write(dir.resolve("demo.zip"), zip);
-        ImportJob started = importService.start(ImportOrigin.UPLOAD, ZipImportSource.open(file, "demo.zip", 5_000_000));
+        ImportJob started =
+                importService.start(ImportOrigin.UPLOAD, ZipImportSource.open(file, "demo.zip", 5_000_000, 100));
         ImportJob job = awaitCompletion(started.getId());
         assertThat(job.getImportedCount()).isEqualTo(40);
         assertThat(job.getDuplicateCount()).isEqualTo(2);

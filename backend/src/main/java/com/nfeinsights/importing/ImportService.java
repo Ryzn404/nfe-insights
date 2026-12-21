@@ -66,7 +66,7 @@ public class ImportService {
                 file.transferTo(target);
                 upload.sources.add(
                         name.toLowerCase(Locale.ROOT).endsWith(".zip")
-                                ? openZip(target, name, maxFileBytes)
+                                ? openZip(target, name, maxFileBytes, properties.maxFiles())
                                 : new FileImportSource(target, name, maxFileBytes));
             }
             int total = upload.size();
@@ -74,7 +74,7 @@ public class ImportService {
                 throw new ImportRejectedException("Nenhum arquivo encontrado no envio.");
             }
             if (total > properties.maxFiles()) {
-                throw new ImportRejectedException("A importação tem " + COUNT.format(total) + " arquivos; o limite é "
+                throw new ImportRejectedException("O envio tem arquivos demais: o limite é "
                         + COUNT.format(properties.maxFiles()) + " por importação.");
             }
             return start(ImportOrigin.UPLOAD, upload);
@@ -103,9 +103,9 @@ public class ImportService {
                 "Importação interrompida: o servidor foi reiniciado antes do fim.");
     }
 
-    private static ImportSource openZip(Path path, String name, long maxFileBytes) throws IOException {
+    private static ImportSource openZip(Path path, String name, long maxFileBytes, int maxFiles) throws IOException {
         try {
-            return ZipImportSource.open(path, name, maxFileBytes);
+            return ZipImportSource.open(path, name, maxFileBytes, maxFiles);
         } catch (ZipException e) {
             throw new ImportRejectedException(e.getMessage());
         }
