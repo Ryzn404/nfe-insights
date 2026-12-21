@@ -87,7 +87,7 @@ An upload becomes a *job*: files are copied to a temporary folder, the API answe
 - **JPA to write, SQL to analyze.** Dashboard aggregations are explicit SQL with `JdbcClient` over a single filter shared by the dashboard, the list and the export. The SQL is portable: CI runs the same suite against H2 and PostgreSQL 17.
 - **H2 in PostgreSQL mode for dev and tests.** The project runs and tests without Docker. The cost is missing dialect differences locally, which is why CI has a job with a real PostgreSQL.
 - **A streamed spreadsheet.** SXSSF keeps only 100 rows in memory and writes straight to the response. Columns have fixed widths because auto-sizing would need fonts installed in the container.
-- **Deterministic sample data.** The same seed with the same end date produces the same invoices, with fictitious CNPJs that have valid check digits and taxes consistent with each regime (18% intrastate and 12% interstate ICMS, ST with a 40% markup, IPI only for manufacturers outside the Simples Nacional regime).
+- **Deterministic sample data.** The same seed with the same end date produces the same invoices, with fictitious CNPJs that have valid check digits and taxes consistent with each regime (18% intrastate and 12% interstate ICMS, ST with a 40% markup, adjusted to 50.24% on interstate purchases, IPI only for manufacturers outside the Simples Nacional regime).
 
 **Out of scope:** querying SEFAZ (the tax authority), digital signature validation, NFC-e and CT-e documents, login and multiple companies. The dashboard counts every imported invoice as a purchase: it does not separate returns, denied invoices or the company's own sales.
 

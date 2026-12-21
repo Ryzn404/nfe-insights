@@ -118,6 +118,9 @@ public class NfeXmlWriter {
         text(xml, "cEAN", "SEM GTIN");
         text(xml, "xProd", item.product().description());
         text(xml, "NCM", item.product().ncm());
+        if (item.product().cest() != null) {
+            text(xml, "CEST", item.product().cest());
+        }
         text(xml, "CFOP", item.cfop());
         text(xml, "uCom", item.product().unit());
         text(xml, "qCom", quantity(item.quantity()));

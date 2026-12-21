@@ -85,7 +85,7 @@ Um upload vira um *job*: os arquivos vão para uma pasta temporária, a API resp
 - **JPA para gravar, SQL para analisar.** As agregações do painel são SQL explícito com `JdbcClient` sobre um único filtro compartilhado pelo painel, pela lista e pela exportação. O SQL é portável: o CI roda a mesma suíte em H2 e em PostgreSQL 17.
 - **H2 no modo PostgreSQL no dev e nos testes.** O projeto roda e testa sem Docker. O preço é não pegar diferença de dialeto localmente, e por isso o CI tem o job com PostgreSQL de verdade.
 - **Planilha em streaming.** O SXSSF mantém só 100 linhas em memória e escreve direto na resposta. As colunas têm largura fixa porque o ajuste automático exigiria fontes instaladas no container.
-- **Dados de exemplo determinísticos.** A mesma semente com a mesma data final gera as mesmas notas, com CNPJs fictícios de DV válido e impostos coerentes com o regime (ICMS de 18% interno e 12% interestadual, ST com MVA de 40%, IPI só para indústria fora do Simples).
+- **Dados de exemplo determinísticos.** A mesma semente com a mesma data final gera as mesmas notas, com CNPJs fictícios de DV válido e impostos coerentes com o regime (ICMS de 18% interno e 12% interestadual, ST com MVA de 40%, ajustada para 50,24% nas compras interestaduais, IPI só para indústria fora do Simples).
 
 **Fora do escopo:** consulta à SEFAZ, validação da assinatura digital, NFC-e e CT-e, login e várias empresas. O painel conta como compra toda nota importada: não separa devoluções, notas denegadas nem notas de saída da própria empresa.
 

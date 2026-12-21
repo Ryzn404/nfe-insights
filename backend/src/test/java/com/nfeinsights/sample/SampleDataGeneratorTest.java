@@ -8,10 +8,14 @@ import com.nfeinsights.nfe.ParsedInvoice;
 import com.nfeinsights.nfe.ParsedItem;
 import com.nfeinsights.nfe.TaxAmounts;
 import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 class SampleDataGeneratorTest {
@@ -94,5 +98,41 @@ class SampleDataGeneratorTest {
 
         assertThat(note.series()).isEqualTo(2);
         assertThat(note.accessKey().substring(22, 25)).isEqualTo("002");
+    }
+
+    @Test
+    void interstateSubstitutionUsesTheAdjustedMargin() {
+        List<SampleNfe.Item> interstate = generator.generate(42, 300, END).stream()
+                .filter(note -> !note.issuer().uf().equals(note.recipient().uf()))
+                .flatMap(note -> note.items().stream())
+                .filter(item -> item.icmsStCents() > 0)
+                .toList();
+
+        // [(1 + 40%) x (1 - 12%) / (1 - 18%)] - 1 = 50,24%
+        assertThat(interstate).isNotEmpty().allSatisfy(item -> {
+            assertThat(item.mvaBasisPoints()).isEqualTo(5024);
+            long base = SampleDataGenerator.percentOf(item.totalCents() + item.ipiCents(), 15_024);
+            assertThat(item.icmsStCents()).isEqualTo(SampleDataGenerator.percentOf(base, 1800) - item.icmsCents());
+        });
+    }
+
+    @Test
+    void onlyProductsUnderSubstitutionCarryTheCest() {
+        Map<String, String> cestByNcm = Map.of("32089010", "2400100", "85395200", "0900500");
+        Set<String> seen = new HashSet<>();
+        for (SampleNfe note : generator.generate(42, 300, END)) {
+            String xml = new String(writer.write(note), StandardCharsets.UTF_8);
+            Matcher product = Pattern.compile("<NCM>(\\d+)</NCM>(?:<CEST>(\\d+)</CEST>)?<CFOP>\\d(\\d{3})")
+                    .matcher(xml);
+            while (product.find()) {
+                String cest = cestByNcm.get(product.group(1));
+                assertThat(product.group(2))
+                        .as("CEST do NCM %s", product.group(1))
+                        .isEqualTo(cest);
+                assertThat(product.group(3).startsWith("40")).as("CFOP de ST").isEqualTo(cest != null);
+                seen.add(product.group(1));
+            }
+        }
+        assertThat(seen).containsAll(cestByNcm.keySet()).contains("83024200");
     }
 }
