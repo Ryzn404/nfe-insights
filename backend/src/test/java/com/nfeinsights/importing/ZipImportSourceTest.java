@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,7 +34,7 @@ class ZipImportSourceTest {
                 "notas/.DS_Store", "lixo",
                 "notas/danfe.pdf", "%PDF"));
 
-        try (ZipImportSource source = ZipImportSource.open(zip, "notas.zip", LIMIT)) {
+        try (ZipImportSource source = ZipImportSource.open(zip, "notas.zip", LIMIT, 10)) {
             assertThat(source.size()).isEqualTo(2);
             assertThat(names(source)).containsExactlyInAnyOrder("notas.zip/notas/a.xml", "notas.zip/notas/danfe.pdf");
         }
@@ -43,7 +44,7 @@ class ZipImportSourceTest {
     void readsEntryContent() throws IOException {
         Path zip = zip(Map.of("a.xml", "<NFe/>"));
 
-        try (ZipImportSource source = ZipImportSource.open(zip, "notas.zip", LIMIT)) {
+        try (ZipImportSource source = ZipImportSource.open(zip, "notas.zip", LIMIT, 10)) {
             ImportFile file = source.iterator().next();
             assertThat(new String(file.content().read(), StandardCharsets.UTF_8))
                     .isEqualTo("<NFe/>");
@@ -54,7 +55,7 @@ class ZipImportSourceTest {
     void oversizedEntryIsInvalid() throws IOException {
         Path zip = zip(Map.of("grande.xml", "x".repeat((int) LIMIT + 1)));
 
-        try (ZipImportSource source = ZipImportSource.open(zip, "notas.zip", LIMIT)) {
+        try (ZipImportSource source = ZipImportSource.open(zip, "notas.zip", LIMIT, 10)) {
             ImportFile file = source.iterator().next();
             assertThatThrownBy(() -> file.content().read())
                     .isInstanceOf(InvalidFileException.class)
@@ -66,7 +67,7 @@ class ZipImportSourceTest {
     void corruptedZipFailsToOpen() throws IOException {
         Path notZip = Files.writeString(dir.resolve("quebrado.zip"), "isto não é um zip");
 
-        assertThatThrownBy(() -> ZipImportSource.open(notZip, "quebrado.zip", LIMIT))
+        assertThatThrownBy(() -> ZipImportSource.open(notZip, "quebrado.zip", LIMIT, 10))
                 .isInstanceOf(IOException.class);
     }
 
@@ -87,5 +88,31 @@ class ZipImportSourceTest {
         List<String> names = new ArrayList<>();
         source.forEach(file -> names.add(file.name()));
         return names;
+    }
+
+    @Test
+    void readsNamesWrittenWithoutTheUtf8Flag() throws IOException {
+        // O compactador do Windows em português grava os nomes na página de código 850, sem a flag UTF-8.
+        Path zip = dir.resolve("windows.zip");
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(zip), Charset.forName("IBM850"))) {
+            out.putNextEntry(new ZipEntry("Notas Março/devolução não.xml"));
+            out.write("<NFe/>".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+
+        try (ZipImportSource source = ZipImportSource.open(zip, "notas.zip", LIMIT, 10)) {
+            assertThat(names(source)).containsExactly("notas.zip/Notas Março/devolução não.xml");
+        }
+    }
+
+    @Test
+    void stopsListingRightAfterTheFileLimit() throws IOException {
+        Path zip = zip(Map.of("a.xml", "", "b.xml", "", "c.xml", "", "d.xml", "", "e.xml", ""));
+
+        try (ZipImportSource source = ZipImportSource.open(zip, "notas.zip", LIMIT, 2)) {
+            assertThat(source.size())
+                    .as("limite + 1 já basta para recusar o envio")
+                    .isEqualTo(3);
+        }
     }
 }
