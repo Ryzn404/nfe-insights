@@ -4,9 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nfeinsights.invoice.InvoiceRepository;
 import com.nfeinsights.support.IntegrationTest;
+import java.io.Closeable;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -101,5 +112,112 @@ class ImportProcessorTest extends IntegrationTest {
 
     private static ImportFile file(String name, byte[] content) {
         return new ImportFile(name, () -> content);
+    }
+
+    @Test
+    void anUnexpectedFailureInOneFileDoesNotStopTheBatch() {
+        ImportJob job = run(
+                file("1.xml", fixtureBytes("nfeproc-lucro-real.xml")),
+                new ImportFile("quebra.xml", () -> {
+                    throw new IllegalStateException("leitura falhou");
+                }),
+                new ImportFile("profundo.xml", () -> {
+                    throw new StackOverflowError();
+                }),
+                file("2.xml", fixtureBytes("nfe-sem-proc-simples.xml")));
+
+        assertThat(job.getStatus()).isEqualTo(ImportStatus.COMPLETED);
+        List<ImportFileResult> report = results.findByJobIdOrderByFileIndex(job.getId());
+        assertThat(report)
+                .extracting(ImportFileResult::getOutcome)
+                .containsExactly(FileOutcome.IMPORTED, FileOutcome.INVALID, FileOutcome.INVALID, FileOutcome.IMPORTED);
+        assertThat(report.get(1).getFileName()).isEqualTo("quebra.xml");
+        assertThat(report.get(1).getMessage()).contains("inesperado");
+    }
+
+    @Test
+    void fileNamesLoseControlCharacters() {
+        ImportJob job = run(file("nota\u0000\n.xml", fixtureBytes("nfeproc-lucro-real.xml")));
+
+        assertThat(results.findByJobIdOrderByFileIndex(job.getId()))
+                .extracting(ImportFileResult::getFileName)
+                .containsExactly("nota.xml");
+    }
+
+    @Test
+    void aJobAlwaysLeavesRunning() {
+        ImportJob job = jobs.save(ImportJob.queued(ImportOrigin.UPLOAD, 1, Instant.now()));
+
+        processor.process(
+                job.getId(),
+                source(
+                        () -> {
+                            throw new IllegalStateException("x".repeat(5_000));
+                        },
+                        () -> {}));
+
+        ImportJob finished = jobs.findById(job.getId()).orElseThrow();
+        assertThat(finished.getStatus()).isEqualTo(ImportStatus.FAILED);
+        assertThat(finished.getFailureMessage()).hasSizeLessThanOrEqualTo(1000);
+    }
+
+    @Test
+    void cleanupFailureKeepsACompletedJob() {
+        ImportJob job = jobs.save(ImportJob.queued(ImportOrigin.UPLOAD, 1, Instant.now()));
+        List<ImportFile> files = List.of(file("1.xml", fixtureBytes("nfeproc-lucro-real.xml")));
+
+        processor.process(job.getId(), source(files::iterator, () -> {
+            throw new IOException("pasta em uso");
+        }));
+
+        assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ImportStatus.COMPLETED);
+    }
+
+    @RepeatedTest(5)
+    void sameFileInTwoConcurrentJobsIsImportedOnce() throws Exception {
+        byte[] xml = fixtureBytes("nfeproc-lucro-real.xml");
+        CyclicBarrier together = new CyclicBarrier(2);
+        ImportFile file = new ImportFile("nota.xml", () -> {
+            try {
+                together.await(10, TimeUnit.SECONDS);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            return xml;
+        });
+
+        List<Future<ImportJob>> running;
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            running = List.of(executor.submit(() -> run(file)), executor.submit(() -> run(file)));
+        }
+
+        List<FileOutcome> outcomes = new ArrayList<>();
+        for (Future<ImportJob> job : running) {
+            assertThat(job.get().getStatus()).isEqualTo(ImportStatus.COMPLETED);
+            outcomes.add(results.findByJobIdOrderByFileIndex(job.get().getId())
+                    .getFirst()
+                    .getOutcome());
+        }
+        assertThat(outcomes).containsExactlyInAnyOrder(FileOutcome.IMPORTED, FileOutcome.DUPLICATE);
+        assertThat(invoices.count()).isEqualTo(1);
+    }
+
+    private static ImportSource source(Supplier<Iterator<ImportFile>> files, Closeable cleanup) {
+        return new ImportSource() {
+            @Override
+            public int size() {
+                return 1;
+            }
+
+            @Override
+            public Iterator<ImportFile> iterator() {
+                return files.get();
+            }
+
+            @Override
+            public void close() throws IOException {
+                cleanup.close();
+            }
+        };
     }
 }

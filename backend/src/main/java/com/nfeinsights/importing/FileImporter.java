@@ -10,7 +10,8 @@ import java.io.IOException;
 import java.time.Clock;
 import java.util.Locale;
 import java.util.UUID;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -21,7 +22,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 class FileImporter {
 
-    private static final int MAX_MESSAGE_LENGTH = 1000;
+    static final int MAX_MESSAGE_LENGTH = 1000;
+
+    private static final Logger log = LoggerFactory.getLogger(FileImporter.class);
 
     private final NfeParser parser;
     private final InvoiceRepository invoices;
@@ -46,22 +49,34 @@ class FileImporter {
     }
 
     FileOutcome importFile(UUID jobId, int index, ImportFile file) {
-        Evaluation evaluation = evaluate(file);
+        String fileName = printable(file.name());
+        Evaluation evaluation = evaluate(fileName, file);
         try {
-            return transaction.execute(status -> record(jobId, index, file.name(), evaluation));
-        } catch (DataIntegrityViolationException e) {
-            // Outra importação gravou a mesma chave entre a checagem e o insert.
-            String key = evaluation.invoice().accessKey();
-            Evaluation retry = invoices.existsByAccessKey(key)
-                    ? evaluation
-                    : Evaluation.invalid("Não foi possível gravar a nota: "
-                            + e.getMostSpecificCause().getMessage());
-            return transaction.execute(status -> record(jobId, index, file.name(), retry));
+            return save(jobId, index, fileName, evaluation);
+        } catch (RuntimeException e) {
+            return save(jobId, index, fileName, afterFailedSave(fileName, evaluation, e));
         }
     }
 
-    private Evaluation evaluate(ImportFile file) {
-        if (!file.name().toLowerCase(Locale.ROOT).endsWith(".xml")) {
+    private FileOutcome save(UUID jobId, int index, String fileName, Evaluation evaluation) {
+        return transaction.execute(status -> record(jobId, index, fileName, evaluation));
+    }
+
+    /**
+     * Se outra importação gravou a mesma chave entre a checagem e o insert, a segunda tentativa encontra a nota e
+     * registra a duplicata. Qualquer outra falha vira um arquivo inválido, e o lote continua.
+     */
+    private Evaluation afterFailedSave(String fileName, Evaluation evaluation, RuntimeException failure) {
+        if (evaluation.invoice() == null
+                || invoices.existsByAccessKey(evaluation.invoice().accessKey())) {
+            return evaluation;
+        }
+        log.warn("Não foi possível gravar {}", fileName, failure);
+        return Evaluation.invalid("Não foi possível gravar a nota no banco de dados.");
+    }
+
+    private Evaluation evaluate(String fileName, ImportFile file) {
+        if (!fileName.toLowerCase(Locale.ROOT).endsWith(".xml")) {
             return Evaluation.invalid("Arquivo ignorado: não é .xml");
         }
         try {
@@ -71,6 +86,10 @@ class FileImporter {
             return Evaluation.invalid(e.getMessage());
         } catch (IOException e) {
             return Evaluation.invalid("Não foi possível ler o arquivo: " + e.getMessage());
+        } catch (RuntimeException | StackOverflowError e) {
+            // Um conteúdo que o parser não previu não pode parar os outros arquivos do lote.
+            log.warn("Erro inesperado ao ler {}", fileName, e);
+            return Evaluation.invalid("Erro inesperado ao ler o arquivo.");
         }
     }
 
@@ -105,7 +124,12 @@ class FileImporter {
         return outcome;
     }
 
-    private static String truncate(String text, int max) {
+    /** Nomes dentro de um ZIP podem trazer caracteres de controle, e o PostgreSQL recusa o NUL. */
+    private static String printable(String fileName) {
+        return fileName.replaceAll("\\p{Cc}", "");
+    }
+
+    static String truncate(String text, int max) {
         return text == null || text.length() <= max ? text : text.substring(0, max - 1) + "…";
     }
 
