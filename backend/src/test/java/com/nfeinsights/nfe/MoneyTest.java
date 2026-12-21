@@ -3,6 +3,7 @@ package com.nfeinsights.nfe;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class MoneyTest {
@@ -26,5 +27,12 @@ class MoneyTest {
     @Test
     void toCentsRejectsGarbage() {
         assertThatThrownBy(() -> Money.toCents("12,50")).isInstanceOf(NumberFormatException.class);
+    }
+
+    @Test
+    void toCentsRejectsExponentAndTooManyDigits() {
+        for (String value : List.of("1E+5", "1e2", "+1", "99999999999999.00", "0." + "0".repeat(50))) {
+            assertThatThrownBy(() -> Money.toCents(value)).as(value).isInstanceOf(NumberFormatException.class);
+        }
     }
 }

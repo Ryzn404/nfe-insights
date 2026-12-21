@@ -28,6 +28,11 @@ public class NfeParser {
 
     private static final Pattern CFOP = Pattern.compile("\\d{4}");
     private static final Pattern NCM = Pattern.compile("\\d{2}|\\d{8}");
+    private static final Pattern QUANTITY = Pattern.compile("\\d{1,11}(\\.\\d{1,4})?");
+    private static final Pattern UNIT_PRICE = Pattern.compile("\\d{1,11}(\\.\\d{1,10})?");
+
+    /** Código do JDK para o limite de profundidade; o texto da mensagem muda com o idioma da máquina. */
+    private static final String TOO_DEEP = "JAXP00010006";
 
     private static final ErrorHandler RETHROW = new ErrorHandler() {
         @Override
@@ -118,6 +123,10 @@ public class NfeParser {
             if (e.getMessage() != null && e.getMessage().contains("DOCTYPE")) {
                 throw new InvalidNfeException("XML com DOCTYPE não é aceito (proteção contra XXE)", e);
             }
+            if (e.getMessage() != null && e.getMessage().contains(TOO_DEEP)) {
+                throw new InvalidNfeException(
+                        "XML recusado: elementos aninhados demais (mais de " + SecureXml.MAX_DEPTH + " níveis)", e);
+            }
             throw new InvalidNfeException("XML malformado (linha " + e.getLineNumber() + "): " + e.getMessage(), e);
         } catch (SAXException | IOException e) {
             throw new InvalidNfeException("XML malformado: " + e.getMessage(), e);
@@ -137,14 +146,14 @@ public class NfeParser {
             throw new InvalidNfeException("NCM inválido em " + prod.path() + ": " + ncm);
         }
         return new ParsedItem(
-                Integer.parseInt(det.attribute("nItem")),
+                integer(det.attribute("nItem"), det.path() + "/@nItem"),
                 prod.text("cProd"),
                 prod.text("xProd"),
                 ncm,
                 cfop,
                 prod.text("uCom"),
-                decimal(prod, "qCom"),
-                decimal(prod, "vUnCom"),
+                decimal(prod, "qCom", QUANTITY),
+                decimal(prod, "vUnCom", UNIT_PRICE),
                 prod.cents("vProd"),
                 itemTaxes(det.optionalChild("imposto")));
     }
@@ -222,21 +231,23 @@ public class NfeParser {
     }
 
     private static int integer(XmlNode node, String name) {
-        String value = node.text(name);
+        return integer(node.text(name), node.path() + "/" + name);
+    }
+
+    private static int integer(String value, String location) {
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
-            throw new InvalidNfeException("Número inválido em " + node.path() + "/" + name + ": " + value, e);
+            throw new InvalidNfeException("Número inválido em " + location + ": " + value, e);
         }
     }
 
-    private static BigDecimal decimal(XmlNode node, String name) {
+    private static BigDecimal decimal(XmlNode node, String name, Pattern layout) {
         String value = node.text(name);
-        try {
-            return new BigDecimal(value);
-        } catch (NumberFormatException e) {
-            throw new InvalidNfeException("Valor inválido em " + node.path() + "/" + name + ": " + value, e);
+        if (!layout.matcher(value).matches()) {
+            throw new InvalidNfeException("Valor inválido em " + node.path() + "/" + name + ": " + value);
         }
+        return new BigDecimal(value);
     }
 
     /** Elemento com o caminho relativo a infNFe, para mensagens de erro como "emit/enderEmit/UF". */

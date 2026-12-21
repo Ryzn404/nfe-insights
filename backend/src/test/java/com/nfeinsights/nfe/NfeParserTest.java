@@ -2,6 +2,7 @@ package com.nfeinsights.nfe;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -10,6 +11,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import org.junit.jupiter.api.Test;
@@ -170,5 +172,26 @@ class NfeParserTest {
 
     private static InputStream stream(String xml) {
         return new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void rejectsItemWithoutNumber() {
+        assertInvalid(fixtureText("nfeproc-lucro-real.xml").replaceFirst("<det nItem=\"1\">", "<det>"), "nItem");
+    }
+
+    @Test
+    void rejectsExponentWithoutComputingIt() {
+        String money = fixtureText("nfeproc-lucro-real.xml").replace("<vNF>2866.81</vNF>", "<vNF>1E+20000000</vNF>");
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertInvalid(money, "vNF"));
+
+        String quantity =
+                fixtureText("nfeproc-lucro-real.xml").replaceFirst("<qCom>[^<]*</qCom>", "<qCom>1E+20000000</qCom>");
+        assertInvalid(quantity, "qCom");
+    }
+
+    @Test
+    void rejectsDeeplyNestedXml() {
+        String nested = "<a>".repeat(20_000) + "</a>".repeat(20_000);
+        assertInvalid(fixtureText("nfeproc-lucro-real.xml").replaceFirst("<xProd>", "<xProd>" + nested), "aninhados");
     }
 }
