@@ -22,7 +22,7 @@ export function MonthlyChart({ data }: { data: DashboardResponse["monthly"] }) {
               tick={{ fill: AXIS, fontSize: 12 }}
               tickLine={false}
               axisLine={false}
-              width={64}
+              width="auto"
               tickFormatter={(v: number) => formatCompactCents(v)}
             />
             <Tooltip
