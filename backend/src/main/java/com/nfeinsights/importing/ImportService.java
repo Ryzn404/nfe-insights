@@ -2,22 +2,28 @@ package com.nfeinsights.importing;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.text.NumberFormat;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
-import java.util.stream.Stream;
 import java.util.zip.ZipException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
+import org.springframework.util.FileSystemUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -28,6 +34,13 @@ import org.springframework.web.multipart.MultipartFile;
 public class ImportService {
 
     private static final NumberFormat COUNT = NumberFormat.getIntegerInstance(Locale.forLanguageTag("pt-BR"));
+
+    private static final Logger log = LoggerFactory.getLogger(ImportService.class);
+
+    private static final String TEMP_PREFIX = "nfe-import-";
+
+    /** Nenhuma importação dura tanto: 2.000 arquivos levam segundos. */
+    private static final Duration ABANDONED_AFTER = Duration.ofHours(1);
 
     private final ImportJobRepository jobs;
     private final ImportProcessor processor;
@@ -103,6 +116,29 @@ public class ImportService {
                 "Importação interrompida: o servidor foi reiniciado antes do fim.");
     }
 
+    /** Apaga os uploads que um servidor interrompido deixou na pasta temporária. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void deleteAbandonedUploads() {
+        deleteOldUploads(
+                Path.of(System.getProperty("java.io.tmpdir")), clock.instant().minus(ABANDONED_AFTER));
+    }
+
+    /** Só pastas antigas: uma recente pode ser de outra instância que está importando agora. */
+    static void deleteOldUploads(Path tempDir, Instant before) {
+        try (DirectoryStream<Path> folders = Files.newDirectoryStream(tempDir, TEMP_PREFIX + "*")) {
+            for (Path folder : folders) {
+                if (Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)
+                        && Files.getLastModifiedTime(folder).toInstant().isBefore(before)
+                        && !FileSystemUtils.deleteRecursively(folder.toFile())) {
+                    log.warn("Não foi possível apagar o upload antigo {}", folder);
+                }
+            }
+        } catch (IOException | DirectoryIteratorException e) {
+            // É só espaço em disco: não impede o servidor de subir, e a próxima subida tenta de novo.
+            log.warn("Não foi possível procurar uploads antigos em {}", tempDir, e);
+        }
+    }
+
     private static ImportSource openZip(Path path, String name, long maxFileBytes, int maxFiles) throws IOException {
         try {
             return ZipImportSource.open(path, name, maxFileBytes, maxFiles);
@@ -121,7 +157,7 @@ public class ImportService {
 
     private static Path createTempDirectory() {
         try {
-            return Files.createTempDirectory("nfe-import-");
+            return Files.createTempDirectory(TEMP_PREFIX);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -152,11 +188,7 @@ public class ImportService {
             try {
                 new CompositeImportSource(sources).close();
             } finally {
-                try (Stream<Path> paths = Files.walk(dir)) {
-                    for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
-                        Files.deleteIfExists(path);
-                    }
-                }
+                FileSystemUtils.deleteRecursively(dir);
             }
         }
 
