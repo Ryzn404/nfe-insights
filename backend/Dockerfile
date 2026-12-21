@@ -23,5 +23,7 @@ COPY --from=build /build/extracted/snapshot-dependencies/ ./
 COPY --from=build /build/extracted/application/ ./
 USER app
 ENV SPRING_PROFILES_ACTIVE=prod
+# Por padrão a JVM usa só 25% da memória do contêiner. Com 60% ainda sobra espaço para metaspace e threads em 512 MB.
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60"
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "application.jar"]
