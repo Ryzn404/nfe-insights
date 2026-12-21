@@ -33,7 +33,7 @@ Contador e dono de pequena empresa recebem centenas de XMLs de NF-e de compra po
 
 ## Como rodar
 
-Precisa de JDK 21 e Node.js 20.9 ou mais novo. Não precisa de Docker nem de banco instalado: no desenvolvimento o backend usa H2 em arquivo.
+Precisa de JDK 21 e Node.js 24.15 ou mais novo (na linha 22, a partir do 22.22.2). Não precisa de Docker nem de banco instalado: no desenvolvimento o backend usa H2 em arquivo.
 
 ```bash
 git clone https://github.com/Ryzn404/nfe-insights.git
@@ -78,20 +78,20 @@ Um upload vira um *job*: os arquivos vão para uma pasta temporária, a API resp
 
 - **Dinheiro em centavos (`long`), percentuais em pontos-base.** Nada de `double` em valor monetário. Quantidade e valor unitário ficam em `BigDecimal` com as casas do layout (4 e 10) e chegam ao frontend como texto, para não perder precisão no caminho.
 - **A chave de acesso identifica a nota.** São 44 dígitos com DV módulo 11 validado. A coluna é única no banco, então duplicata é recusada até entre duas importações rodando ao mesmo tempo: a violação de unicidade vira "duplicada" no relatório, não erro.
-- **Uma transação por arquivo.** Um XML quebrado não derruba os outros 1999. Os contadores do job sobem com `UPDATE ... SET x = x + 1`, sem ler e regravar a entidade.
-- **Parser DOM endurecido em vez de JAXB.** Uma NF-e de compra tem poucos KB, e o DOM deixa o mapeamento campo a campo explícito, com mensagens como "Campo obrigatório ausente: emit/xNome". DOCTYPE é recusado (proteção contra XXE) e cada arquivo tem limite de 5 MB.
-- **ZIP lido em streaming e com desconfiança.** Limite de bytes por entrada contra zip bomb, pastas e arquivos ocultos ignorados (`__MACOSX/`, `.DS_Store`), nomes em IBM437 quando o ZIP não marca UTF-8 (caso do compactador do Windows).
+- **Uma transação por arquivo.** Um XML quebrado não derruba os outros 1999: qualquer falha ao ler ou gravar um arquivo vira uma linha "inválida" no relatório, e o lote continua. Os contadores do job sobem com `UPDATE ... SET x = x + 1`, sem ler e regravar a entidade.
+- **Parser DOM endurecido em vez de JAXB.** Uma NF-e de compra tem poucos KB, e o DOM deixa o mapeamento campo a campo explícito, com mensagens como "Campo obrigatório ausente: emit/xNome". DOCTYPE é recusado (proteção contra XXE), a profundidade é limitada a 100 níveis e cada arquivo tem limite de 5 MB. Os números são conferidos contra o layout antes de virar `BigDecimal`, porque um `1E+100000000` cabe em 12 bytes e prenderia a CPU.
+- **ZIP lido em streaming e com desconfiança.** Limite de bytes por entrada contra zip bomb, pastas e arquivos ocultos ignorados (`__MACOSX/`, `.DS_Store`), e a listagem para assim que passa do limite de arquivos. Nomes com acento são lidos na página de código 850 quando o ZIP não marca UTF-8 (caso do compactador do Windows em português).
 - **Polling em vez de SSE.** Consultar o job a cada 500 ms é simples, funciona atrás de qualquer proxy e se recupera sozinho se a aba recarregar. Se o servidor reiniciar no meio, o job fica marcado como falho, em vez de "rodando" para sempre.
 - **JPA para gravar, SQL para analisar.** As agregações do painel são SQL explícito com `JdbcClient` sobre um único filtro compartilhado pelo painel, pela lista e pela exportação. O SQL é portável: o CI roda a mesma suíte em H2 e em PostgreSQL 17.
 - **H2 no modo PostgreSQL no dev e nos testes.** O projeto roda e testa sem Docker. O preço é não pegar diferença de dialeto localmente, e por isso o CI tem o job com PostgreSQL de verdade.
 - **Planilha em streaming.** O SXSSF mantém só 100 linhas em memória e escreve direto na resposta. As colunas têm largura fixa porque o ajuste automático exigiria fontes instaladas no container.
-- **Dados de exemplo determinísticos.** A mesma semente gera as mesmas notas, com CNPJs fictícios de DV válido e impostos coerentes com o regime (ICMS de 18% interno e 12% interestadual, ST com MVA de 40%, IPI só para indústria fora do Simples).
+- **Dados de exemplo determinísticos.** A mesma semente com a mesma data final gera as mesmas notas, com CNPJs fictícios de DV válido e impostos coerentes com o regime (ICMS de 18% interno e 12% interestadual, ST com MVA de 40%, IPI só para indústria fora do Simples).
 
-**Fora do escopo:** consulta à SEFAZ, validação da assinatura digital, NFC-e e CT-e, login e várias empresas.
+**Fora do escopo:** consulta à SEFAZ, validação da assinatura digital, NFC-e e CT-e, login e várias empresas. O painel conta como compra toda nota importada: não separa devoluções, notas denegadas nem notas de saída da própria empresa.
 
 ## Deploy
 
-O repositório não está publicado em nenhum serviço. Este é o caminho sugerido, com planos gratuitos:
+O repositório não está publicado em nenhum serviço. A API não tem login, então quem tiver o link pode importar, exportar e apagar tudo: publique só com dados fictícios. Este é o caminho sugerido, com planos gratuitos:
 
 1. **Banco (Neon ou outro PostgreSQL gerenciado).** Crie um projeto e anote host, banco, usuário e senha. A URL JDBC fica assim: `jdbc:postgresql://<host>/<banco>?sslmode=require`. As tabelas são criadas pelo Flyway na primeira subida.
 2. **Backend (Render ou Railway).** Crie um serviço a partir deste repositório usando `backend/Dockerfile` (diretório raiz `backend`). A imagem já liga o profile `prod`, e a porta vem da variável `PORT` que a plataforma define. Configure:
@@ -104,7 +104,7 @@ O repositório não está publicado em nenhum serviço. Este é o caminho sugeri
 ## Próximos passos
 
 - **IBS e CBS da reforma tributária.** A LC 214/2025 trouxe grupos novos ao layout da NF-e a partir de 2026. Hoje eles são ignorados; o próximo passo é extraí-los e mostrar a transição no painel.
-- **CNPJ alfanumérico.** Os CNPJs novos passam a ter letras a partir de julho de 2026 (IN RFB 2.229/2024), e a chave de acesso muda junto. A validação atual aceita só dígitos.
+- **CNPJ alfanumérico.** Os CNPJs novos têm letras desde julho de 2026 (IN RFB 2.229/2024), e a chave de acesso muda junto. A validação atual aceita só dígitos, então as notas dessas empresas aparecem como inválidas no relatório.
 - **Progresso por SSE**, no lugar do polling, quando houver mais de uma pessoa acompanhando o mesmo job.
 - Login e separação por empresa, para atender um escritório de contabilidade com vários clientes.
 
