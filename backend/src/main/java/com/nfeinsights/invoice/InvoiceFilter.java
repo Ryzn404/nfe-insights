@@ -22,6 +22,9 @@ public record InvoiceFilter(LocalDate from, LocalDate to, String issuerDocument,
     /** Menor trecho formatado que vale a pena comparar só pelos dígitos: a raiz do CNPJ. */
     private static final int MIN_FORMATTED_DIGITS = 8;
 
+    private static final String ACCENTED = "áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ";
+    private static final String PLAIN = "aaaaaeeeeiiiiooooouuuucnaaaaaeeeeiiiiooooouuuucn";
+
     /** Monta o WHERE para a tabela {@code invoice} com o apelido informado. SQL portável (H2 e PostgreSQL). */
     public SqlWhere where(String alias) {
         List<String> conditions = new ArrayList<>();
@@ -38,15 +41,18 @@ public record InvoiceFilter(LocalDate from, LocalDate to, String issuerDocument,
             conditions.add(alias + ".issuer_document = :issuer");
             params.put("issuer", issuerDocument.replaceAll("\\D", ""));
         }
-        if (hasText(uf)) {
+        String state = printable(uf, "");
+        if (!state.isEmpty()) {
             conditions.add(alias + ".issuer_uf = :uf");
-            params.put("uf", uf.trim().toUpperCase(Locale.ROOT));
+            params.put("uf", state.toUpperCase(Locale.ROOT));
         }
-        if (hasText(query)) {
-            String text = query.trim();
-            params.put("qLike", "%" + escapeLike(text.toLowerCase(Locale.ROOT)) + "%");
+        String text = printable(query, " ");
+        if (!text.isEmpty()) {
+            String escaped = escapeLike(text.toLowerCase(Locale.ROOT));
+            params.put("qLike", "%" + escaped + "%");
+            params.put("qText", "%" + withoutAccents(escaped).replace(' ', '%') + "%");
             StringBuilder search = new StringBuilder("(")
-                    .append("LOWER(" + alias + ".issuer_name) LIKE :qLike ESCAPE '\\'")
+                    .append(searchable(alias + ".issuer_name"))
                     .append(" OR " + alias + ".issuer_document LIKE :qLike ESCAPE '\\'")
                     .append(" OR " + alias + ".access_key LIKE :qLike ESCAPE '\\'");
             Integer number = exactNumber(text);
@@ -60,13 +66,36 @@ public record InvoiceFilter(LocalDate from, LocalDate to, String issuerDocument,
                         " OR " + alias + ".issuer_document LIKE :qDigits OR " + alias + ".access_key LIKE :qDigits");
                 params.put("qDigits", "%" + digits + "%");
             }
-            search.append(" OR EXISTS (SELECT 1 FROM invoice_item qi WHERE qi.invoice_id = " + alias + ".id"
-                    + " AND LOWER(qi.description) LIKE :qLike ESCAPE '\\')");
+            search.append(" OR EXISTS (SELECT 1 FROM invoice_item qi WHERE qi.invoice_id = " + alias + ".id" + " AND "
+                    + searchable("qi.description") + ")");
             search.append(")");
             conditions.add(search.toString());
         }
         String clause = conditions.isEmpty() ? "" : "WHERE " + String.join(" AND ", conditions);
         return new SqlWhere(clause, params);
+    }
+
+    /** Compara sem acento nem caixa. O espaço da busca vale qualquer trecho: descrições têm espaços duplos. */
+    private static String searchable(String column) {
+        return "TRANSLATE(LOWER(" + column + "), '" + ACCENTED + "', '" + PLAIN + "') LIKE :qText ESCAPE '\\'";
+    }
+
+    private static String withoutAccents(String text) {
+        StringBuilder plain = new StringBuilder(text);
+        for (int i = 0; i < plain.length(); i++) {
+            int accent = ACCENTED.indexOf(plain.charAt(i));
+            if (accent >= 0) {
+                plain.setCharAt(i, PLAIN.charAt(accent));
+            }
+        }
+        return plain.toString();
+    }
+
+    /** Texto do usuário sem espaços repetidos nem caracteres de controle: o PostgreSQL recusa o NUL. */
+    private static String printable(String value, String separator) {
+        return value == null
+                ? ""
+                : value.replaceAll("[\\p{Cc}\\s\u00a0]+", separator).strip();
     }
 
     /** Escapa {@code \}, {@code %} e {@code _} para que o texto do usuário seja literal num LIKE. */
