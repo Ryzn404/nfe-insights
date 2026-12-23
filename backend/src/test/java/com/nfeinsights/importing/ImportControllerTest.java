@@ -20,7 +20,9 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.servlet.autoconfigure.MultipartProperties;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.util.unit.DataSize;
 
 class ImportControllerTest extends IntegrationTest {
 
@@ -150,5 +152,12 @@ class ImportControllerTest extends IntegrationTest {
             }
         }
         return bytes.toByteArray();
+    }
+
+    @Test
+    void anUploadOfExactlyTheLimitFitsWithItsHeaders(@Autowired MultipartProperties multipart) {
+        // 2.000 arquivos levam uns 400 KB só de cabeçalhos, que contam no tamanho do envio.
+        assertThat(multipart.getMaxFileSize()).isEqualTo(DataSize.ofMegabytes(50));
+        assertThat(multipart.getMaxRequestSize()).isGreaterThanOrEqualTo(DataSize.ofMegabytes(51));
     }
 }
