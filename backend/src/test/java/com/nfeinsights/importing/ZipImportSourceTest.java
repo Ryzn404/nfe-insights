@@ -10,9 +10,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
@@ -114,5 +117,64 @@ class ZipImportSourceTest {
                     .as("limite + 1 já basta para recusar o envio")
                     .isEqualTo(3);
         }
+    }
+
+    @Test
+    void entryWhoseContentChangedIsInvalid() throws IOException {
+        byte[] content = "<vNF>100.00</vNF>".getBytes(StandardCharsets.UTF_8);
+        CRC32 crc = new CRC32();
+        crc.update(content);
+        ZipEntry entry = new ZipEntry("a.xml");
+        entry.setMethod(ZipEntry.STORED);
+        entry.setSize(content.length);
+        entry.setCrc(crc.getValue());
+        Path zip = dir.resolve("alterado.zip");
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(zip))) {
+            out.putNextEntry(entry);
+            out.write(content);
+            out.closeEntry();
+        }
+        // Sem compressão, um byte trocado continua sendo um XML legível, só que com outro valor.
+        String bytes = Files.readString(zip, StandardCharsets.ISO_8859_1);
+        Files.writeString(zip, bytes.replace("100.00", "900.00"), StandardCharsets.ISO_8859_1);
+
+        assertCorruptedEntry(zip);
+    }
+
+    @Test
+    void entryWithDamagedCompressionIsInvalid() throws IOException {
+        Path zip = zip(Map.of(
+                "a.xml",
+                new Random(1)
+                        .ints(900, 'a', 'z')
+                        .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+                        .toString()));
+        byte[] bytes = Files.readAllBytes(zip);
+        Arrays.fill(bytes, 200, 260, (byte) 0);
+        Files.write(zip, bytes);
+
+        assertCorruptedEntry(zip);
+    }
+
+    private static void assertCorruptedEntry(Path zip) throws IOException {
+        try (ZipImportSource source = ZipImportSource.open(zip, "notas.zip", LIMIT, 10)) {
+            ImportFile file = source.iterator().next();
+            assertThatThrownBy(() -> file.content().read())
+                    .isInstanceOf(InvalidFileException.class)
+                    .hasMessage("Arquivo corrompido dentro do ZIP");
+        }
+    }
+
+    @Test
+    void passwordProtectedZipSaysWhy() throws IOException {
+        Path zip = zip(Map.of("a.xml", "<NFe/>"));
+        byte[] bytes = Files.readAllBytes(zip);
+        int directory = new String(bytes, StandardCharsets.ISO_8859_1).indexOf("PK\u0001\u0002");
+        bytes[6] |= 1;
+        bytes[directory + 8] |= 1;
+        Files.write(zip, bytes);
+
+        assertThatThrownBy(() -> ZipImportSource.open(zip, "notas.zip", LIMIT, 10))
+                .hasMessage("Não foi possível abrir notas.zip: ZIP com senha não é aceito");
     }
 }

@@ -1,5 +1,6 @@
 package com.nfeinsights.importing;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
@@ -7,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Iterator;
 import java.util.List;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
@@ -19,6 +21,8 @@ public final class ZipImportSource implements ImportSource {
 
     /** O compactador do Windows em português grava os nomes na página de código 850, sem a flag UTF-8. */
     private static final Charset LEGACY_ZIP_CHARSET = Charset.forName("IBM850");
+
+    private static final String CORRUPTED = "Arquivo corrompido dentro do ZIP";
 
     private final ZipFile zip;
     private final String displayName;
@@ -45,9 +49,14 @@ public final class ZipImportSource implements ImportSource {
         try {
             zip = openZip(path);
         } catch (ZipException e) {
-            throw new ZipException("Não foi possível abrir " + displayName + ": arquivo ZIP inválido ou corrompido");
+            throw new ZipException("Não foi possível abrir " + displayName + ": " + reason(e));
         }
         return new ZipImportSource(zip, displayName, maxEntryBytes, maxFiles);
+    }
+
+    private static String reason(ZipException e) {
+        boolean encrypted = e.getMessage() != null && e.getMessage().contains("encrypted");
+        return encrypted ? "ZIP com senha não é aceito" : "arquivo ZIP inválido ou corrompido";
     }
 
     private static ZipFile openZip(Path path) throws IOException {
@@ -83,7 +92,15 @@ public final class ZipImportSource implements ImportSource {
             if (content.length > maxEntryBytes) {
                 throw new InvalidFileException("Arquivo maior que " + Sizes.describe(maxEntryBytes));
             }
+            // O ZipFile não confere o CRC: sem isto, um valor alterado no arquivo entraria no painel sem aviso.
+            CRC32 crc = new CRC32();
+            crc.update(content);
+            if (crc.getValue() != entry.getCrc()) {
+                throw new InvalidFileException(CORRUPTED);
+            }
             return content;
+        } catch (ZipException | EOFException e) {
+            throw new InvalidFileException(CORRUPTED);
         }
     }
 
