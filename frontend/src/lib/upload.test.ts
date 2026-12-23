@@ -23,7 +23,7 @@ describe("validateSelection", () => {
     const files = Array.from({ length: 2001 }, (_, i) => file(`n${i}.xml`));
     const r = validateSelection(files);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.message).toContain("2.000");
+    if (!r.ok) expect(r.message).toContain("no máximo 2.000 arquivos por importação (você escolheu 2.001)");
   });
   it("aceita exatamente 2000", () => {
     const files = Array.from({ length: 2000 }, (_, i) => file(`n${i}.xml`));

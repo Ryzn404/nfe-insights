@@ -13,6 +13,10 @@ describe("ImportProgress", () => {
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "10");
     expect(document.querySelector("[aria-live='polite']")).toHaveTextContent("Processando 30 de 300 arquivos");
   });
+  it("separa os milhares, como o resto do app", () => {
+    render(<ImportProgress phase="processing" processed={1200} total={1900} />);
+    expect(screen.getAllByText("Processando 1.200 de 1.900 arquivos")).not.toHaveLength(0);
+  });
   it("só atualiza a região live a cada 10 pontos percentuais", () => {
     const { rerender } = render(<ImportProgress phase="uploading" uploadPercent={12} />);
     const live = () => document.querySelector("[aria-live='polite']") as HTMLElement;

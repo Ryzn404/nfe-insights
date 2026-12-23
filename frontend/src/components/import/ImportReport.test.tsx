@@ -22,6 +22,11 @@ describe("ImportReport", () => {
     expect(screen.getByText("Duplicadas").parentElement).toHaveTextContent("1");
     expect(screen.getByText("Inválidas").parentElement).toHaveTextContent("1");
   });
+  it("separa os milhares, como o resto do app", () => {
+    render(<ImportReport job={{ ...job, importedCount: 1900 }} files={files} />);
+    expect(screen.getByText("Importadas").parentElement).toHaveTextContent("1.900");
+    expect(screen.getByRole("tab", { name: "Importadas (1.900)" })).toBeInTheDocument();
+  });
   it("filtra por situação e mostra o motivo", async () => {
     render(<ImportReport job={job} files={files} />);
     expect(screen.getAllByRole("row")).toHaveLength(4);

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { formatCount } from "@/lib/format";
 
 type Props =
   | { phase: "uploading"; uploadPercent: number }
@@ -15,7 +16,7 @@ export function ImportProgress(props: Props) {
   const text =
     props.phase === "uploading"
       ? `Enviando arquivos… ${Math.round(props.uploadPercent)}%`
-      : `Processando ${props.processed} de ${props.total} arquivos`;
+      : `Processando ${formatCount(props.processed)} de ${formatCount(props.total)} arquivos`;
   // A barra atualiza a cada consulta; a região live só muda quando a fase muda
   // ou o progresso cruza um múltiplo de 10 pontos percentuais.
   const bucket = Math.floor(percent / 10);

@@ -1,4 +1,5 @@
 import { ApiError, GENERIC_ERROR, NETWORK_ERROR, apiUrl, errorFromBody } from "./api";
+import { formatCount } from "./format";
 import type { ImportJob } from "./types";
 
 export const MAX_FILES = 2000;
@@ -15,7 +16,7 @@ export function validateSelection(files: File[]): Validation {
     return { ok: false, message: `Apenas arquivos .xml ou .zip são aceitos. Remova: ${names}${more}.` };
   }
   if (files.length > MAX_FILES) {
-    return { ok: false, message: `Selecione no máximo 2.000 arquivos por importação (você escolheu ${files.length}).` };
+    return { ok: false, message: `Selecione no máximo 2.000 arquivos por importação (você escolheu ${formatCount(files.length)}).` };
   }
   const total = files.reduce((sum, f) => sum + f.size, 0);
   if (total > MAX_BYTES) {

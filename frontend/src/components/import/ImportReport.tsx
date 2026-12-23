@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Tabs } from "@/components/ui/Tabs";
+import { formatCount } from "@/lib/format";
 import type { ImportFileResult, ImportJob, ImportOutcome } from "@/lib/types";
 
 type Tab = "ALL" | ImportOutcome;
@@ -78,15 +79,15 @@ export function ImportReport({ job, files }: { job: ImportJob; files: ImportFile
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card>
           <dt className="text-sm text-slate-600">Importadas</dt>
-          <dd className="text-2xl font-semibold tabular-nums text-teal-800">{job.importedCount}</dd>
+          <dd className="text-2xl font-semibold tabular-nums text-teal-800">{formatCount(job.importedCount)}</dd>
         </Card>
         <Card>
           <dt className="text-sm text-slate-600">Duplicadas</dt>
-          <dd className="text-2xl font-semibold tabular-nums text-amber-800">{job.duplicateCount}</dd>
+          <dd className="text-2xl font-semibold tabular-nums text-amber-800">{formatCount(job.duplicateCount)}</dd>
         </Card>
         <Card>
           <dt className="text-sm text-slate-600">Inválidas</dt>
-          <dd className="text-2xl font-semibold tabular-nums text-red-700">{job.invalidCount}</dd>
+          <dd className="text-2xl font-semibold tabular-nums text-red-700">{formatCount(job.invalidCount)}</dd>
         </Card>
       </dl>
 
@@ -94,7 +95,7 @@ export function ImportReport({ job, files }: { job: ImportJob; files: ImportFile
         label="Filtrar por situação"
         tabs={tabs.map((t) => ({
           id: t.id,
-          label: `${t.label} (${t.count})`,
+          label: `${t.label} (${formatCount(t.count)})`,
           panel: <FilesTable rows={t.id === "ALL" ? files : files.filter((f) => f.outcome === t.id)} />,
         }))}
       />
