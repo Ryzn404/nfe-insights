@@ -85,7 +85,8 @@ class FileImporter {
         } catch (InvalidNfeException | InvalidFileException e) {
             return Evaluation.invalid(e.getMessage());
         } catch (IOException e) {
-            return Evaluation.invalid("Não foi possível ler o arquivo: " + e.getMessage());
+            log.warn("Não foi possível ler {}", fileName, e);
+            return Evaluation.invalid("Não foi possível ler o arquivo.");
         } catch (RuntimeException | StackOverflowError e) {
             // Um conteúdo que o parser não previu não pode parar os outros arquivos do lote.
             log.warn("Erro inesperado ao ler {}", fileName, e);
@@ -130,7 +131,12 @@ class FileImporter {
     }
 
     static String truncate(String text, int max) {
-        return text == null || text.length() <= max ? text : text.substring(0, max - 1) + "…";
+        if (text == null || text.length() <= max) {
+            return text;
+        }
+        // Um emoji ocupa dois chars: cortado ao meio, ele quebraria o JSON do relatório.
+        int end = Character.isHighSurrogate(text.charAt(max - 2)) ? max - 2 : max - 1;
+        return text.substring(0, end) + "…";
     }
 
     private record Evaluation(ParsedInvoice invoice, String error) {
