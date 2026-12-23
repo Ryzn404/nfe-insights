@@ -2,8 +2,11 @@ package com.nfeinsights.dashboard;
 
 import com.nfeinsights.nfe.TaxAmounts;
 import java.util.List;
+import java.util.UUID;
 
+/** {@code runningImportId} é a importação em andamento, se houver: até ela acabar, os números são parciais. */
 public record DashboardResponse(
+        UUID runningImportId,
         Summary summary,
         List<MonthlyTotal> monthly,
         List<SupplierTotal> topSuppliers,

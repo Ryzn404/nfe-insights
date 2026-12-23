@@ -6,6 +6,7 @@ import com.nfeinsights.dashboard.DashboardResponse.NcmTotal;
 import com.nfeinsights.dashboard.DashboardResponse.ProductTotal;
 import com.nfeinsights.dashboard.DashboardResponse.Summary;
 import com.nfeinsights.dashboard.DashboardResponse.SupplierTotal;
+import com.nfeinsights.importing.ImportJobRepository;
 import com.nfeinsights.invoice.InvoiceFilter;
 import com.nfeinsights.invoice.SqlWhere;
 import com.nfeinsights.nfe.TaxAmounts;
@@ -26,13 +27,17 @@ public class DashboardQueries {
     private static final String ITEMS_FROM = " FROM invoice_item it JOIN invoice i ON i.id = it.invoice_id ";
 
     private final JdbcClient jdbc;
+    private final ImportJobRepository imports;
 
-    DashboardQueries(JdbcClient jdbc) {
+    DashboardQueries(JdbcClient jdbc, ImportJobRepository imports) {
         this.jdbc = jdbc;
+        this.imports = imports;
     }
 
     public DashboardResponse dashboard(InvoiceFilter filter) {
         return new DashboardResponse(
+                // Antes dos números: se já não há importação rodando, eles estão completos.
+                imports.running().orElse(null),
                 summary(filter),
                 monthly(filter),
                 topSuppliers(filter),

@@ -3,13 +3,14 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
+import { RUNNING_IMPORT_REFRESH, RunningImportNotice } from "@/components/import/RunningImportNotice";
 import { InvoiceTable } from "@/components/invoices/InvoiceTable";
 import { Pagination } from "@/components/invoices/Pagination";
 import { Button } from "@/components/ui/Button";
 import { ErrorAlert } from "@/components/ui/ErrorAlert";
 import { apiGet } from "@/lib/api";
 import { filtersFromSearchParams, filtersToQuery, LIST_FILTERS, MAX_QUERY, replaceQuery } from "@/lib/filters";
-import type { InvoiceSummary, PageResponse } from "@/lib/types";
+import type { InvoicePage } from "@/lib/types";
 
 const PAGE_SIZE = 20;
 /** Maior página que a API aceita (int do Java), para uma URL editada à mão. */
@@ -35,9 +36,10 @@ export function InvoiceListScreen() {
 
   const list = useQuery({
     queryKey: ["invoices", filters, page],
-    queryFn: () => apiGet<PageResponse<InvoiceSummary>>("/api/invoices", { ...filters, page, size: PAGE_SIZE }),
+    queryFn: () => apiGet<InvoicePage>("/api/invoices", { ...filters, page, size: PAGE_SIZE }),
     placeholderData: keepPreviousData,
     staleTime: 0,
+    refetchInterval: (q) => (q.state.data?.runningImportId ? RUNNING_IMPORT_REFRESH : false),
   });
 
   function listQuery(nextFilters: typeof filters, nextPage: number) {
@@ -62,8 +64,11 @@ export function InvoiceListScreen() {
   }
 
   const data = list.data;
+  const runningImport = data?.runningImportId;
   // Uma lista vazia guardada pode ser de antes da importação: só vale depois de conferida.
-  const loading = !data || (data.totalElements === 0 && list.isFetching);
+  const loading = !data || (data.totalElements === 0 && list.isFetching && !runningImport);
+  // Durante uma importação a lista se atualiza sozinha: piscar a cada vez atrapalharia a leitura.
+  const updating = list.isFetching && (!runningImport || list.isPlaceholderData);
   const pageExists = !data || data.totalPages === 0 || data.page < data.totalPages;
 
   return (
@@ -103,7 +108,8 @@ export function InvoiceListScreen() {
           ))}
         </div>
       ) : (
-        <div aria-busy={list.isFetching} className={`space-y-4 ${list.isFetching ? "opacity-70" : ""}`}>
+        <div aria-busy={updating} className={`space-y-4 ${updating ? "opacity-70" : ""}`}>
+          {runningImport && <RunningImportNotice id={runningImport} />}
           {list.isError && (
             <ErrorAlert onRetry={() => list.refetch()} retrying={list.isFetching}>
               A lista abaixo é da última consulta. {list.error.message}

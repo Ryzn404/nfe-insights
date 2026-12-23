@@ -1,8 +1,9 @@
 package com.nfeinsights.invoice;
 
-import com.nfeinsights.common.PageResponse;
+import com.nfeinsights.importing.ImportJobRepository;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,12 +15,16 @@ class InvoiceQueries {
     static final int MAX_PAGE_SIZE = 100;
 
     private final JdbcClient jdbc;
+    private final ImportJobRepository imports;
 
-    InvoiceQueries(JdbcClient jdbc) {
+    InvoiceQueries(JdbcClient jdbc, ImportJobRepository imports) {
         this.jdbc = jdbc;
+        this.imports = imports;
     }
 
-    PageResponse<InvoiceSummary> list(InvoiceFilter filter, int page, int size) {
+    InvoicePage list(InvoiceFilter filter, int page, int size) {
+        // Antes das notas: se já não há importação rodando, a lista está completa.
+        UUID runningImport = imports.running().orElse(null);
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         SqlWhere where = filter.where("i");
@@ -47,15 +52,8 @@ class InvoiceQueries {
                         rs.getLong("item_count"),
                         rs.getLong("total_cents")))
                 .list();
-        return PageResponse.of(content, safePage, safeSize, total);
-    }
-
-    /** Há job na fila ou rodando? Apagar tudo no meio dele deixaria o job sem registro. */
-    boolean importInProgress() {
-        return jdbc.sql("SELECT COUNT(*) FROM import_job WHERE status IN ('QUEUED', 'RUNNING')")
-                        .query(Long.class)
-                        .single()
-                > 0;
+        int totalPages = (int) ((total + safeSize - 1) / safeSize);
+        return new InvoicePage(content, safePage, safeSize, total, totalPages, runningImport);
     }
 
     /** Apaga notas, itens, jobs e resultados de importação, para a demonstração recomeçar do zero. */
