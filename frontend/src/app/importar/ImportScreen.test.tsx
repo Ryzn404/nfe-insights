@@ -35,6 +35,10 @@ beforeEach(() => {
   search = "";
 });
 
+const runningJob = {
+  id: "job-7", status: "RUNNING", totalFiles: 1900, processedFiles: 250, importedCount: 250, duplicateCount: 0, invalidCount: 0,
+};
+
 function ui() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return (
@@ -113,6 +117,21 @@ describe("ImportScreen: envio e acompanhamento", () => {
     expect(screen.queryByText("Carregando o relatório…")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(await screen.findByText("ruim.xml")).toBeInTheDocument();
+  });
+
+  it("se a importação foi apagada em outra aba, a tela não fica presa em Processando", async () => {
+    search = "job=job-7";
+    let deleted = false;
+    vi.mocked(apiGet).mockImplementation(async () => {
+      if (deleted) throw new ApiError(404, "Importação não encontrada.");
+      return runningJob;
+    });
+    render(ui());
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    deleted = true;
+    expect(await screen.findByText("Importação não encontrada.")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getByRole("button", { name: "Carregar dados de exemplo" })).toBeEnabled();
   });
 
   it("quem saiu da tela durante o envio não é puxado de volta", async () => {

@@ -43,7 +43,9 @@ export function ImportScreen() {
     retry: (count, error) => !isMissing(error) && count < 1,
     refetchInterval: (q) => (isDone(q.state.data) || isMissing(q.state.error) ? false : 500),
   });
-  const job = jobQuery.data;
+  const missing = isMissing(jobQuery.error);
+  // Apagada em outra aba, a importação deixa aqui a última resposta boa: a tela ficaria presa em "Processando".
+  const job = missing ? undefined : jobQuery.data;
 
   const filesQuery = useQuery({
     queryKey: ["import-files", jobId],
