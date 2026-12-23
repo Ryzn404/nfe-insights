@@ -46,9 +46,18 @@ async function request(path: string, init?: RequestInit, params?: Record<string,
   return res;
 }
 
+/** A conexão também pode cair com a resposta pela metade. */
+async function received<T>(body: Promise<T>): Promise<T> {
+  try {
+    return await body;
+  } catch {
+    throw new ApiError(0, NETWORK_ERROR);
+  }
+}
+
 export async function apiGet<T>(path: string, params?: Record<string, string | number | undefined | null>): Promise<T> {
   const res = await request(path, { headers: { Accept: "application/json" } }, params);
-  return (await res.json()) as T;
+  return received(res.json() as Promise<T>);
 }
 
 export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
@@ -57,7 +66,7 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
     headers: { Accept: "application/json", ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  return (await res.json()) as T;
+  return received(res.json() as Promise<T>);
 }
 
 /**
@@ -67,12 +76,13 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
 export async function downloadFile(path: string, params?: Record<string, string | undefined>): Promise<void> {
   const res = await request(path, undefined, params);
   const name = /filename="?([^";]+)"?/.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
-  const url = URL.createObjectURL(await res.blob());
+  const url = URL.createObjectURL(await received(res.blob()));
   const link = document.createElement("a");
   link.href = url;
   link.download = name ?? path.slice(path.lastIndexOf("/") + 1);
   link.click();
-  URL.revokeObjectURL(url);
+  // O Safari começa a salvar depois do clique: liberado na hora, o arquivo já não existiria.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export async function apiDelete(path: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiDelete, apiGet, apiUrl, downloadFile } from "./api";
+import { ApiError, apiDelete, apiGet, apiPost, apiUrl, downloadFile } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -61,6 +61,25 @@ async function failure(): Promise<ApiError> {
   throw new Error("esperava falha");
 }
 
+describe("resposta cortada no meio", () => {
+  const cut = () =>
+    new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"summary":'));
+        controller.error(new TypeError("network error"));
+      },
+    }));
+
+  it.each([
+    ["consulta", () => apiGet("/api/x")],
+    ["envio", () => apiPost("/api/x")],
+    ["arquivo", () => downloadFile("/api/export.xlsx")],
+  ])("%s: avisa em português que a conexão caiu", async (_, call) => {
+    stubFetch(cut());
+    await expect(call()).rejects.toThrow("Não foi possível conectar ao servidor");
+  });
+});
+
 describe("downloadFile", () => {
   function stubBrowser() {
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:teste"), revokeObjectURL: vi.fn() }));
@@ -77,6 +96,18 @@ describe("downloadFile", () => {
     await downloadFile("/api/export.xlsx", { uf: "SP" });
     expect(fetch).toHaveBeenCalledWith("http://localhost:8080/api/export.xlsx?uf=SP", undefined);
     expect(names).toEqual(["nfe-insights-2026-12-22.xlsx"]);
+    restore();
+  });
+
+  it("não invalida o arquivo antes de o navegador começar a salvar", async () => {
+    vi.useFakeTimers();
+    const { restore } = stubBrowser();
+    stubFetch(new Response("conteudo"));
+    await downloadFile("/api/export.xlsx");
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:teste");
+    vi.useRealTimers();
     restore();
   });
 
