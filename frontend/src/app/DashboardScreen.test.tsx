@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Activity } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardScreen } from "./DashboardScreen";
 
@@ -99,5 +100,24 @@ describe("DashboardScreen", () => {
     expect(downloadFile).toHaveBeenCalledWith("/api/export.xlsx", { uf: "RS" });
     expect(await screen.findByRole("alert")).toHaveTextContent("Servidor fora do ar");
     expect(screen.getByRole("button", { name: "Exportar Excel" })).toBeEnabled();
+  });
+
+  it("ao sair e voltar, não repete o erro da última exportação", async () => {
+    apiGet.mockImplementation(async (path: string) => (path === "/api/dashboard" ? dashboard : filterOptions));
+    downloadFile.mockRejectedValue(new Error("Servidor fora do ar"));
+    const client = new QueryClient();
+    const screenIn = (mode: "visible" | "hidden") => (
+      <QueryClientProvider client={client}>
+        <Activity mode={mode}>
+          <DashboardScreen />
+        </Activity>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(screenIn("visible"));
+    await userEvent.click(await screen.findByRole("button", { name: "Exportar Excel" }));
+    expect(await screen.findByText(/Servidor fora do ar/)).toBeInTheDocument();
+    rerender(screenIn("hidden"));
+    rerender(screenIn("visible"));
+    expect(screen.queryByText(/Servidor fora do ar/)).toBeNull();
   });
 });
