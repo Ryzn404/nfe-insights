@@ -10,13 +10,14 @@ import { KpiCards } from "@/components/dashboard/KpiCards";
 import { MonthlyChart } from "@/components/dashboard/MonthlyChart";
 import { RankingList } from "@/components/dashboard/RankingList";
 import { TaxBreakdown } from "@/components/dashboard/TaxBreakdown";
+import { RUNNING_IMPORT_REFRESH, RunningImportNotice } from "@/components/import/RunningImportNotice";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ErrorAlert } from "@/components/ui/ErrorAlert";
 import { Tabs } from "@/components/ui/Tabs";
 import { apiGet, downloadFile } from "@/lib/api";
 import { DASHBOARD_FILTERS, filtersFromSearchParams } from "@/lib/filters";
-import { formatDocument } from "@/lib/format";
+import { formatCount, formatDocument } from "@/lib/format";
 import type { DashboardResponse, FilterOptions } from "@/lib/types";
 
 function Section({ title, children, className = "" }: { title: string; children: React.ReactNode; className?: string }) {
@@ -38,10 +39,14 @@ export function DashboardScreen() {
     queryFn: () => apiGet<DashboardResponse>("/api/dashboard", filters),
     placeholderData: keepPreviousData,
     staleTime: 0,
+    refetchInterval: (q) => (q.state.data?.runningImportId ? RUNNING_IMPORT_REFRESH : false),
   });
+  const runningImport = dashboard.data?.runningImportId ?? null;
   const options = useQuery({
-    queryKey: ["filters"],
+    // Quando a importação acaba a chave muda, e os fornecedores e as UFs que ela trouxe entram nos filtros.
+    queryKey: ["filters", runningImport],
     queryFn: () => apiGet<FilterOptions>("/api/filters"),
+    placeholderData: keepPreviousData,
     staleTime: 0,
   });
 
@@ -68,7 +73,7 @@ export function DashboardScreen() {
     );
   }
 
-  if (!data || (noInvoices && dashboard.isFetching)) {
+  if (!data || (noInvoices && dashboard.isFetching && !runningImport)) {
     return (
       <div className="space-y-6" aria-busy="true">
         <h1 className="text-2xl font-semibold">Painel</h1>
@@ -87,12 +92,14 @@ export function DashboardScreen() {
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold">Painel</h1>
-        <EmptyState />
+        {runningImport ? <RunningImportNotice id={runningImport} /> : <EmptyState />}
       </div>
     );
   }
 
   const empty = data.summary.invoiceCount === 0;
+  // Durante uma importação a tela se atualiza sozinha: piscar a cada vez atrapalharia a leitura.
+  const updating = dashboard.isFetching && (!runningImport || dashboard.isPlaceholderData);
 
   return (
     <div className="space-y-6">
@@ -116,9 +123,11 @@ export function DashboardScreen() {
         )
       )}
 
+      {runningImport && <RunningImportNotice id={runningImport} />}
+
       <FilterBar options={options.data} />
 
-      <div aria-busy={dashboard.isFetching} className={dashboard.isFetching ? "opacity-70 transition-opacity" : "transition-opacity"}>
+      <div aria-busy={updating} className={updating ? "opacity-70 transition-opacity" : "transition-opacity"}>
         {empty ? (
           <Card className="py-10 text-center">
             <p className="font-medium">Nenhuma nota encontrada para os filtros atuais.</p>
@@ -139,7 +148,7 @@ export function DashboardScreen() {
                   items={data.topSuppliers.map((s) => ({
                     key: s.document,
                     label: s.name,
-                    detail: `${formatDocument(s.document)} · ${s.uf} · ${s.invoiceCount} ${s.invoiceCount === 1 ? "nota" : "notas"}`,
+                    detail: `${formatDocument(s.document)} · ${s.uf} · ${formatCount(s.invoiceCount)} ${s.invoiceCount === 1 ? "nota" : "notas"}`,
                     totalCents: s.totalCents,
                   }))}
                 />
@@ -157,7 +166,7 @@ export function DashboardScreen() {
                           items={data.topProducts.map((p) => ({
                             key: `${p.description}|${p.ncm}`,
                             label: p.description,
-                            detail: `NCM ${p.ncm} · ${p.itemCount} ${p.itemCount === 1 ? "item" : "itens"}`,
+                            detail: `NCM ${p.ncm} · ${formatCount(p.itemCount)} ${p.itemCount === 1 ? "item" : "itens"}`,
                             totalCents: p.totalCents,
                           }))}
                         />
@@ -172,7 +181,7 @@ export function DashboardScreen() {
                           items={data.topNcm.map((n) => ({
                             key: n.ncm,
                             label: `NCM ${n.ncm}`,
-                            detail: `${n.sampleDescription} · ${n.itemCount} ${n.itemCount === 1 ? "item" : "itens"}`,
+                            detail: `${n.sampleDescription} · ${formatCount(n.itemCount)} ${n.itemCount === 1 ? "item" : "itens"}`,
                             totalCents: n.totalCents,
                           }))}
                         />

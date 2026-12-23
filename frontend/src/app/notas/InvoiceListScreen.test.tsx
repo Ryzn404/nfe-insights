@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InvoiceListScreen } from "./InvoiceListScreen";
@@ -41,6 +41,26 @@ describe("InvoiceListScreen", () => {
     at("q=xyz");
     rerender(ui());
     await waitFor(() => expect(field).toHaveValue("xyz"));
+  });
+
+  it("com uma importação em andamento, avisa e se atualiza até ela terminar", async () => {
+    vi.useFakeTimers();
+    const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    let extra: object = { totalElements: 97, totalPages: 5, runningImportId: "job-1" };
+    apiGet.mockImplementation(async (path, params) => ({ ...emptyPage, ...extra, path, params }));
+    try {
+      render(ui());
+      await advance(50);
+      expect(screen.getByText(/97 notas/)).toBeInTheDocument();
+      expect(screen.getByText(/Importação em andamento/)).toHaveAttribute("role", "status");
+      extra = { totalElements: 300, totalPages: 15, runningImportId: null };
+      await advance(3000);
+      expect(screen.getByText(/300 notas/)).toBeInTheDocument();
+      expect(screen.queryByText(/Importação em andamento/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      apiGet.mockImplementation(async (path, params) => ({ ...emptyPage, path, params }));
+    }
   });
 
   it("depois de Limpar, o foco vai para o campo de busca", async () => {

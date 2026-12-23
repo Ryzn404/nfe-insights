@@ -2,6 +2,8 @@ package com.nfeinsights.importing;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -10,6 +12,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Atualizações pontuais em vez de carregar e salvar o job: evita perder incrementos e mantém cada passo curto. */
 public interface ImportJobRepository extends JpaRepository<ImportJob, UUID> {
+
+    Optional<ImportJob> findFirstByStatusInOrderByCreatedAtDesc(Collection<ImportStatus> statuses);
+
+    /** A importação mais recente entre as que ainda não acabaram: até lá, o painel e a lista só têm parte das notas. */
+    default Optional<UUID> running() {
+        return findFirstByStatusInOrderByCreatedAtDesc(List.of(ImportStatus.QUEUED, ImportStatus.RUNNING))
+                .map(ImportJob::getId);
+    }
 
     @Transactional
     @Modifying

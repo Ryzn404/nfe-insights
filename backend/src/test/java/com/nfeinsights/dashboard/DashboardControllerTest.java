@@ -1,12 +1,18 @@
 package com.nfeinsights.dashboard;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.nfeinsights.importing.ImportJob;
+import com.nfeinsights.importing.ImportJobRepository;
+import com.nfeinsights.importing.ImportOrigin;
+import com.nfeinsights.importing.ImportStatus;
 import com.nfeinsights.invoice.InvoiceRepository;
 import com.nfeinsights.support.IntegrationTest;
 import com.nfeinsights.support.TestInvoices;
+import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +21,9 @@ class DashboardControllerTest extends IntegrationTest {
 
     @Autowired
     private InvoiceRepository invoices;
+
+    @Autowired
+    private ImportJobRepository jobs;
 
     private void seed() {
         TestInvoices.invoice()
@@ -54,6 +63,19 @@ class DashboardControllerTest extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.summary.invoiceCount").value(1))
                 .andExpect(jsonPath("$.summary.totalCents").value(25000));
+    }
+
+    @Test
+    void tellsWhichImportIsStillRunning() throws Exception {
+        ImportJob job = jobs.save(ImportJob.queued(ImportOrigin.UPLOAD, 10, Instant.now()));
+
+        mockMvc.perform(get("/api/dashboard"))
+                .andExpect(jsonPath("$.runningImportId").value(job.getId().toString()));
+
+        jobs.markFinished(job.getId(), ImportStatus.COMPLETED, Instant.now(), null);
+
+        mockMvc.perform(get("/api/dashboard"))
+                .andExpect(jsonPath("$.runningImportId").value(nullValue()));
     }
 
     @Test

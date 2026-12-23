@@ -36,6 +36,8 @@ export type TaxAmounts = {
 };
 
 export type DashboardResponse = {
+  /** Importação em andamento, se houver: até ela acabar, os números são parciais. */
+  runningImportId: string | null;
   summary: {
     invoiceCount: number;
     supplierCount: number;
@@ -58,8 +60,10 @@ export type FilterOptions = {
   maxDate: string | null;
 };
 
-export type PageResponse<T> = {
-  content: T[];
+export type InvoicePage = {
+  /** Importação em andamento, se houver: até ela acabar, a lista está incompleta. */
+  runningImportId: string | null;
+  content: InvoiceSummary[];
   page: number;
   size: number;
   totalElements: number;

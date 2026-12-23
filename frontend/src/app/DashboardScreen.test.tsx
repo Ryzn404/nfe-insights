@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Activity } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardScreen } from "./DashboardScreen";
 
 const apiGet = vi.fn();
@@ -60,6 +60,61 @@ describe("DashboardScreen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     await screen.findByRole("option", { name: "RS" });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  describe("com uma importação em andamento", () => {
+    afterEach(() => vi.useRealTimers());
+
+    const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const running = (count: number) => ({
+      ...dashboard, runningImportId: "job-1", summary: { ...dashboard.summary, invoiceCount: count },
+    });
+
+    it("avisa que faltam notas e se atualiza até ela terminar", async () => {
+      vi.useFakeTimers();
+      let current: unknown = running(711);
+      apiGet.mockImplementation(async (path: string) => (path === "/api/dashboard" ? current : filterOptions));
+      render(ui());
+      await advance(50);
+      expect(screen.getByText("711")).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Importação em andamento");
+      expect(screen.getByRole("link", { name: "Ver progresso" })).toHaveAttribute("href", "/importar?job=job-1");
+
+      current = { ...running(1900), runningImportId: null };
+      await advance(3000);
+      expect(screen.getByText("1.900")).toBeInTheDocument();
+      expect(screen.queryByText(/Importação em andamento/)).toBeNull();
+
+      const calls = apiGet.mock.calls.length;
+      await advance(10_000);
+      expect(apiGet).toHaveBeenCalledTimes(calls);
+    });
+
+    it("quando ela termina, relê os fornecedores e as UFs dos filtros", async () => {
+      vi.useFakeTimers();
+      let current: unknown = running(1);
+      let ufs = ["RS"];
+      apiGet.mockImplementation(async (path: string) => (path === "/api/dashboard" ? current : { ...filterOptions, ufs }));
+      render(ui());
+      await advance(50);
+      expect(screen.queryByRole("option", { name: "SP" })).toBeNull();
+      current = { ...running(9), runningImportId: null };
+      ufs = ["RS", "SP"];
+      await advance(3000);
+      expect(screen.getByRole("option", { name: "SP" })).toBeInTheDocument();
+    });
+
+    it("antes da primeira nota entrar, não oferece carregar o exemplo", async () => {
+      search = "";
+      vi.useFakeTimers();
+      apiGet.mockImplementation(async (path: string) =>
+        path === "/api/dashboard" ? { ...emptyDashboard, runningImportId: "job-1" } : filterOptions,
+      );
+      render(ui());
+      await advance(50);
+      expect(screen.getByRole("status")).toHaveTextContent("Importação em andamento");
+      expect(screen.queryByText("Nenhuma nota importada ainda")).toBeNull();
+    });
   });
 
   it("se o painel não carrega, os filtros continuam na tela para a pessoa mudar", async () => {

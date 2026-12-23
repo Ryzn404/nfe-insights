@@ -1,6 +1,7 @@
 package com.nfeinsights.invoice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -120,6 +121,25 @@ class InvoiceControllerTest extends IntegrationTest {
         mockMvc.perform(get("/api/invoices/999999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Nota não encontrada."));
+    }
+
+    @Test
+    void listTellsWhichImportIsStillRunning() throws Exception {
+        UUID job = UUID.randomUUID();
+        jdbc.sql("INSERT INTO import_job (id, origin, status, total_files, processed_files, imported_count,"
+                        + " duplicate_count, invalid_count, created_at) VALUES (:id, 'UPLOAD', 'QUEUED',"
+                        + " 10, 0, 0, 0, 0, :createdAt)")
+                .param("id", job)
+                .param("createdAt", OffsetDateTime.now())
+                .update();
+
+        mockMvc.perform(get("/api/invoices"))
+                .andExpect(jsonPath("$.runningImportId").value(job.toString()));
+
+        jdbc.sql("UPDATE import_job SET status = 'FAILED'").update();
+
+        mockMvc.perform(get("/api/invoices"))
+                .andExpect(jsonPath("$.runningImportId").value(nullValue()));
     }
 
     @Test
