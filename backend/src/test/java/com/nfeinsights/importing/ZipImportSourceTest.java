@@ -165,6 +165,20 @@ class ZipImportSourceTest {
         }
     }
 
+    /** O 7-Zip deixa escolher LZMA, que o JDK não abre: o arquivo está bom, só não dá para ler. */
+    @Test
+    void zipWithUnsupportedCompressionSaysWhy() throws IOException {
+        Path zip = zip(Map.of("a.xml", "<NFe/>"));
+        byte[] bytes = Files.readAllBytes(zip);
+        int directory = new String(bytes, StandardCharsets.ISO_8859_1).indexOf("PK\u0001\u0002");
+        bytes[8] = 14;
+        bytes[directory + 10] = 14;
+        Files.write(zip, bytes);
+
+        assertThatThrownBy(() -> ZipImportSource.open(zip, "notas.zip", LIMIT, 10))
+                .hasMessage("Não foi possível abrir notas.zip: compactação não suportada, use o método Deflate");
+    }
+
     @Test
     void passwordProtectedZipSaysWhy() throws IOException {
         Path zip = zip(Map.of("a.xml", "<NFe/>"));

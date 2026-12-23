@@ -55,8 +55,14 @@ public final class ZipImportSource implements ImportSource {
     }
 
     private static String reason(ZipException e) {
-        boolean encrypted = e.getMessage() != null && e.getMessage().contains("encrypted");
-        return encrypted ? "ZIP com senha não é aceito" : "arquivo ZIP inválido ou corrompido";
+        String cause = e.getMessage() == null ? "" : e.getMessage();
+        if (cause.contains("encrypted")) {
+            return "ZIP com senha não é aceito";
+        }
+        if (cause.contains("compression method")) {
+            return "compactação não suportada, use o método Deflate";
+        }
+        return "arquivo ZIP inválido ou corrompido";
     }
 
     private static ZipFile openZip(Path path) throws IOException {
