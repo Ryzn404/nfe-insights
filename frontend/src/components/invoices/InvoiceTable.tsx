@@ -28,7 +28,7 @@ export function InvoiceTable({ invoices, query = "" }: { invoices: InvoiceSummar
               <td className="whitespace-nowrap px-4 py-3 tabular">
                 <Link
                   href={`/notas/${inv.id}${query && `?${query}`}`}
-                  aria-label={`Abrir nota ${inv.number}, série ${inv.series}`}
+                  aria-label={`Abrir nota ${inv.number} / ${inv.series}`}
                   className="rounded font-medium text-teal-800 underline underline-offset-2 hover:text-teal-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
                 >
                   {inv.number} / {inv.series}
