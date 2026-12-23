@@ -253,6 +253,24 @@ describe("ImportScreen: ao sair e voltar", () => {
     expect(replace).toHaveBeenCalledExactlyOnceWith("/importar?job=job-7");
   });
 
+  it("rever um relatório antigo não faz a tela esquecer a importação em andamento", async () => {
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      if (path === "/api/invoices") return { runningImportId: null };
+      if (path.endsWith("/files")) return [];
+      return path.endsWith("job-antigo") ? { ...runningJob, id: "job-antigo", status: "COMPLETED" } : runningJob;
+    });
+    search = "job=job-7";
+    const { rerender } = render(screenIn("visible"));
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    search = "job=job-antigo";
+    rerender(screenIn("visible"));
+    expect(await screen.findByRole("heading", { name: "Relatório da importação" })).toBeInTheDocument();
+    search = "";
+    rerender(screenIn("visible"));
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/importar?job=job-7");
+  });
+
   it("quem já viu a importação acabar encontra a tela pronta para outro envio", async () => {
     search = "job=job-8";
     let status = "RUNNING";

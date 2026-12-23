@@ -131,9 +131,9 @@ export function ImportScreen() {
   );
 
   useEffect(() => {
-    if (job) unseenJob.current = isDone(job) ? null : job.id;
-    else if (missing) unseenJob.current = null;
-  }, [job, missing]);
+    if (job && !isDone(job)) unseenJob.current = job.id;
+    else if ((job || missing) && unseenJob.current === jobId) unseenJob.current = null;
+  }, [job, jobId, missing]);
 
   // O menu e uma aba nova abrem /importar sem ?job=. A lista de notas já informa a importação que estiver rodando.
   useEffect(() => {
