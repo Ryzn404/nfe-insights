@@ -44,3 +44,8 @@ export function filtersToQuery(filters: Filters): string {
   }
   return params.toString();
 }
+
+/** Troca a busca da URL na hora e sem ir ao servidor do Next; o useSearchParams das telas acompanha. */
+export function replaceQuery(query: string) {
+  window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
+}
