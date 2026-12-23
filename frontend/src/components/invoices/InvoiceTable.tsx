@@ -2,7 +2,8 @@ import Link from "next/link";
 import { formatCents, formatDocument, formatIsoDate } from "@/lib/format";
 import type { InvoiceSummary } from "@/lib/types";
 
-export function InvoiceTable({ invoices }: { invoices: InvoiceSummary[] }) {
+/** `query` é a busca atual da lista, levada ao detalhe para o "Voltar" cair no mesmo lugar. */
+export function InvoiceTable({ invoices, query = "" }: { invoices: InvoiceSummary[]; query?: string }) {
   if (invoices.length === 0) {
     return <p className="py-8 text-center text-sm text-slate-600">Nenhuma nota encontrada.</p>;
   }
@@ -26,7 +27,7 @@ export function InvoiceTable({ invoices }: { invoices: InvoiceSummary[] }) {
               <td className="whitespace-nowrap px-4 py-3 tabular">{formatIsoDate(inv.issueDate)}</td>
               <td className="whitespace-nowrap px-4 py-3 tabular">
                 <Link
-                  href={`/notas/${inv.id}`}
+                  href={`/notas/${inv.id}${query && `?${query}`}`}
                   aria-label={`Abrir nota ${inv.number}, série ${inv.series}`}
                   className="rounded font-medium text-teal-800 underline underline-offset-2 hover:text-teal-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
                 >

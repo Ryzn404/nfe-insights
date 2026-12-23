@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { InvoiceItemsTable } from "./InvoiceItemsTable";
 import type { InvoiceItem } from "@/lib/types";
 
@@ -24,5 +24,14 @@ describe("InvoiceItemsTable", () => {
     expect(cells).toContain("R$ 3,123456789");
     expect(cells).toContain("R$ 39,04");
     expect(cells).toContain("73181500");
+  });
+
+  it("mostra todos os itens mesmo se a nota repetir o número do item", () => {
+    const warnings = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<InvoiceItemsTable items={[item, { ...item, description: "Porca sextavada" }]} />);
+    expect(screen.getByText("Parafuso sextavado")).toBeInTheDocument();
+    expect(screen.getByText("Porca sextavada")).toBeInTheDocument();
+    expect(warnings).not.toHaveBeenCalled();
+    warnings.mockRestore();
   });
 });

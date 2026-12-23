@@ -6,19 +6,22 @@ import { useRef, useState } from "react";
 import { InvoiceTable } from "@/components/invoices/InvoiceTable";
 import { Pagination } from "@/components/invoices/Pagination";
 import { Button } from "@/components/ui/Button";
+import { ErrorAlert } from "@/components/ui/ErrorAlert";
 import { apiGet } from "@/lib/api";
-import { filtersFromSearchParams, filtersToQuery } from "@/lib/filters";
+import { filtersFromSearchParams, filtersToQuery, LIST_FILTERS, MAX_QUERY } from "@/lib/filters";
 import type { InvoiceSummary, PageResponse } from "@/lib/types";
 
 const PAGE_SIZE = 20;
+/** Maior página que a API aceita (int do Java), para uma URL editada à mão. */
+const MAX_PAGE = 2_147_483_647;
 
 export function InvoiceListScreen() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const filters = filtersFromSearchParams(new URLSearchParams(searchParams.toString()));
+  const filters = filtersFromSearchParams(new URLSearchParams(searchParams.toString()), LIST_FILTERS);
   // Na URL a página é 1-based; a API usa índice zero-based.
-  const urlPage = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1);
+  const urlPage = Math.min(MAX_PAGE, Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1));
   const page = urlPage - 1;
 
   // O campo guarda um rascunho, mas é ressincronizado quando o `q` da URL muda
@@ -39,10 +42,14 @@ export function InvoiceListScreen() {
     staleTime: 0,
   });
 
-  function go(nextFilters: typeof filters, nextPage: number) {
+  function listQuery(nextFilters: typeof filters, nextPage: number) {
     const params = new URLSearchParams(filtersToQuery(nextFilters));
     if (nextPage > 0) params.set("page", String(nextPage + 1));
-    const query = params.toString();
+    return params.toString();
+  }
+
+  function go(nextFilters: typeof filters, nextPage: number) {
+    const query = listQuery(nextFilters, nextPage);
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
 
@@ -58,6 +65,7 @@ export function InvoiceListScreen() {
   }
 
   const data = list.data;
+  const pageExists = !data || data.totalPages === 0 || data.page < data.totalPages;
 
   return (
     <div className="space-y-6">
@@ -72,6 +80,7 @@ export function InvoiceListScreen() {
             id="busca"
             ref={searchRef}
             type="search"
+            maxLength={MAX_QUERY}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
@@ -86,12 +95,7 @@ export function InvoiceListScreen() {
       </form>
 
       {list.isError && !data ? (
-        <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          <p>{list.error.message}</p>
-          <Button variant="secondary" className="mt-3" onClick={() => list.refetch()}>
-            Tentar novamente
-          </Button>
-        </div>
+        <ErrorAlert onRetry={() => list.refetch()}>{list.error.message}</ErrorAlert>
       ) : !data ? (
         <div aria-busy="true" className="space-y-2">
           <p role="status" className="sr-only">Carregando notas…</p>
@@ -101,7 +105,12 @@ export function InvoiceListScreen() {
         </div>
       ) : (
         <div aria-busy={list.isFetching} className={`space-y-4 ${list.isFetching ? "opacity-70" : ""}`}>
-          {data.totalPages > 0 && data.page >= data.totalPages ? (
+          {list.isError && (
+            <ErrorAlert onRetry={() => list.refetch()} retrying={list.isFetching}>
+              A lista abaixo é da última consulta. {list.error.message}
+            </ErrorAlert>
+          )}
+          {!pageExists ? (
             <div className="rounded-md border border-slate-200 bg-white p-4 text-sm">
               <p>Esta página não existe.</p>
               <Button variant="secondary" className="mt-3" onClick={() => go(filters, data.totalPages - 1)}>
@@ -109,9 +118,9 @@ export function InvoiceListScreen() {
               </Button>
             </div>
           ) : (
-            <InvoiceTable invoices={data.content} />
+            <InvoiceTable invoices={data.content} query={listQuery(filters, page)} />
           )}
-          {data.totalElements > 0 && (
+          {pageExists && data.totalElements > 0 && (
             <Pagination
               page={data.page}
               totalPages={data.totalPages}
