@@ -28,6 +28,8 @@ export function ImportScreen() {
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
+  /** Importação criada depois que a pessoa saiu daqui: o relatório abre quando ela voltar. */
+  const unseenJob = useRef<string | null>(null);
 
   const jobQuery = useQuery({
     queryKey: ["import-job", jobId],
@@ -46,6 +48,7 @@ export function ImportScreen() {
   });
 
   function openJob(id: string) {
+    unseenJob.current = null;
     setDeleted(false);
     router.push(`/importar?job=${encodeURIComponent(id)}`);
   }
@@ -53,12 +56,18 @@ export function ImportScreen() {
   // O que navega ou avisa na tela fica no mutate(): ele não chama de volta se a pessoa já saiu daqui.
   const upload = useMutation({
     mutationFn: (files: File[]) => uploadFiles(files, setUploadPercent),
+    onSuccess: (created) => {
+      unseenJob.current = created.id;
+    },
     onError: (e: Error) => setActionError(e.message),
     onSettled: () => setUploadPercent(null),
   });
 
   const sample = useMutation({
     mutationFn: () => apiPost<ImportJob>("/api/imports/sample"),
+    onSuccess: (created) => {
+      unseenJob.current = created.id;
+    },
     onError: (e: Error) => setActionError(e.message),
   });
 
@@ -72,7 +81,8 @@ export function ImportScreen() {
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: ["import-job"] });
       queryClient.removeQueries({ queryKey: ["import-files"] });
-      return queryClient.invalidateQueries();
+      unseenJob.current = null;
+      return queryClient.resetQueries();
     },
     onError: (e: Error) => {
       setConfirmingDelete(false);
@@ -114,6 +124,13 @@ export function ImportScreen() {
     },
     [],
   );
+
+  useEffect(() => {
+    if (jobId || !unseenJob.current) return;
+    const id = unseenJob.current;
+    unseenJob.current = null;
+    router.replace(`/importar?job=${encodeURIComponent(id)}`);
+  }, [jobId, router]);
 
   function handleFiles(files: File[]) {
     setActionError(null);
