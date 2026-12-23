@@ -26,6 +26,22 @@ import org.xml.sax.SAXParseException;
 @Component
 public class NfeParser {
 
+    /** A NF-e nasceu em 2006, e a chave guarda o ano com dois dígitos. Fora disso, a data foi digitada errada. */
+    private static final int FIRST_YEAR = 2006;
+
+    private static final int LAST_YEAR = 2099;
+
+    /** Tamanhos das colunas do banco, iguais ou maiores que os do layout da NF-e. */
+    private static final int MAX_NAME = 255;
+
+    private static final int MAX_FOREIGN_ID = 20;
+    private static final int MAX_PRODUCT_CODE = 100;
+    private static final int MAX_UNIT = 20;
+
+    private static final Pattern CNPJ = Pattern.compile("\\d{14}");
+    private static final Pattern CPF = Pattern.compile("\\d{11}");
+    private static final Pattern UF = Pattern.compile("[A-Z]{2}");
+    private static final Pattern INTEGER = Pattern.compile("\\d{1,9}");
     private static final Pattern CFOP = Pattern.compile("\\d{4}");
     private static final Pattern NCM = Pattern.compile("\\d{2}|\\d{8}");
     private static final Pattern QUANTITY = Pattern.compile("\\d{1,11}(\\.\\d{1,4})?");
@@ -56,6 +72,9 @@ public class NfeParser {
         XmlNode nfe = switch (root.getLocalName()) {
             case "nfeProc" -> new XmlNode(root, "nfeProc").child("NFe");
             case "NFe" -> new XmlNode(root, "NFe");
+            case "procEventoNFe", "envEvento", "evento" ->
+                throw new InvalidNfeException("Evento de NF-e (cancelamento, carta de correção...) não é uma nota"
+                        + " e não altera as já importadas");
             default ->
                 throw new InvalidNfeException(
                         "Raiz <" + root.getLocalName() + "> não reconhecida: esperado nfeProc ou NFe");
@@ -76,8 +95,11 @@ public class NfeParser {
         OffsetDateTime issuedAt = dateTime(ide, "dhEmi");
 
         XmlNode emit = inf.child("emit");
-        Party issuer = new Party(
-                document(emit), emit.text("xNome"), emit.child("enderEmit").text("UF"));
+        String issuerDocument = document(emit);
+        if (issuerDocument == null) {
+            throw new InvalidNfeException("Campo obrigatório ausente: " + emit.path() + "/CNPJ");
+        }
+        Party issuer = new Party(issuerDocument, emit.text("xNome", MAX_NAME), uf(emit.child("enderEmit")));
         XmlNode dest = inf.optionalChild("dest");
         Party recipient = dest == null ? null : recipient(dest);
 
@@ -147,11 +169,11 @@ public class NfeParser {
         }
         return new ParsedItem(
                 itemNumber(det),
-                prod.text("cProd"),
-                prod.text("xProd"),
+                prod.text("cProd", MAX_PRODUCT_CODE),
+                prod.text("xProd", MAX_NAME),
                 ncm,
                 cfop,
-                prod.text("uCom"),
+                prod.text("uCom", MAX_UNIT),
                 decimal(prod, "qCom", QUANTITY),
                 decimal(prod, "vUnCom", UNIT_PRICE),
                 prod.cents("vProd"),
@@ -199,35 +221,51 @@ public class NfeParser {
 
     private static Party recipient(XmlNode dest) {
         XmlNode address = dest.optionalChild("enderDest");
-        String document = dest.optionalText("CNPJ");
+        String document = document(dest);
         if (document == null) {
-            document = dest.optionalText("CPF");
+            document = dest.optionalText("idEstrangeiro", MAX_FOREIGN_ID);
         }
-        if (document == null) {
-            document = dest.optionalText("idEstrangeiro");
-        }
-        return new Party(document, dest.optionalText("xNome"), address == null ? null : address.optionalText("UF"));
+        return new Party(
+                document,
+                dest.optionalText("xNome", MAX_NAME),
+                address == null || address.optionalText("UF") == null ? null : uf(address));
     }
 
-    private static String document(XmlNode emit) {
-        String cnpj = emit.optionalText("CNPJ");
+    /** CNPJ ou CPF, só dígitos como manda o layout, ou nulo se a nota não traz nenhum dos dois. */
+    private static String document(XmlNode party) {
+        String cnpj = party.optionalText("CNPJ");
         if (cnpj != null) {
-            return cnpj;
+            return matching(CNPJ, cnpj, "CNPJ inválido em " + party.path());
         }
-        String cpf = emit.optionalText("CPF");
-        if (cpf != null) {
-            return cpf;
+        String cpf = party.optionalText("CPF");
+        return cpf == null ? null : matching(CPF, cpf, "CPF inválido em " + party.path());
+    }
+
+    private static String uf(XmlNode address) {
+        return matching(UF, address.text("UF"), "UF inválida em " + address.path());
+    }
+
+    private static String matching(Pattern layout, String value, String error) {
+        if (!layout.matcher(value).matches()) {
+            throw new InvalidNfeException(error + ": " + value);
         }
-        throw new InvalidNfeException("Campo obrigatório ausente: " + emit.path() + "/CNPJ");
+        return value;
     }
 
     private static OffsetDateTime dateTime(XmlNode node, String name) {
         String value = node.text(name);
+        OffsetDateTime dateTime;
         try {
-            return OffsetDateTime.parse(value);
+            dateTime = OffsetDateTime.parse(value);
         } catch (DateTimeParseException e) {
             throw new InvalidNfeException("Data inválida em " + node.path() + "/" + name + ": " + value, e);
         }
+        // O painel mostra todos os meses entre a primeira e a última nota: um ano absurdo o travaria.
+        if (dateTime.getYear() < FIRST_YEAR || dateTime.getYear() > LAST_YEAR) {
+            throw new InvalidNfeException(
+                    "Data de emissão fora do intervalo aceito (" + FIRST_YEAR + " a " + LAST_YEAR + "): " + value);
+        }
+        return dateTime;
     }
 
     private static int itemNumber(XmlNode det) {
@@ -244,11 +282,7 @@ public class NfeParser {
     }
 
     private static int integer(String value, String location) {
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
-            throw new InvalidNfeException("Número inválido em " + location + ": " + value, e);
-        }
+        return Integer.parseInt(matching(INTEGER, value, "Número inválido em " + location));
     }
 
     private static BigDecimal decimal(XmlNode node, String name, Pattern layout) {
@@ -311,6 +345,22 @@ public class NfeParser {
             String value = optionalText(name);
             if (value == null) {
                 throw new InvalidNfeException("Campo obrigatório ausente: " + join(name));
+            }
+            return value;
+        }
+
+        String text(String name, int max) {
+            return limited(name, text(name), max);
+        }
+
+        String optionalText(String name, int max) {
+            return limited(name, optionalText(name), max);
+        }
+
+        private String limited(String name, String value, int max) {
+            if (value != null && value.length() > max) {
+                throw new InvalidNfeException("Texto longo demais em " + join(name) + ": " + value.length()
+                        + " caracteres (máximo " + max + ")");
             }
             return value;
         }

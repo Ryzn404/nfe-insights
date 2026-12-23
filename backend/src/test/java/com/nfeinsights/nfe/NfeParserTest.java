@@ -14,6 +14,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -195,5 +198,69 @@ class NfeParserTest {
     void rejectsDeeplyNestedXml() {
         String nested = "<a>".repeat(20_000) + "</a>".repeat(20_000);
         assertInvalid(fixtureText("nfeproc-lucro-real.xml").replaceFirst("<xProd>", "<xProd>" + nested), "aninhados");
+    }
+
+    @Test
+    void rejectsIssueDateOutsideTheNfeEra() {
+        for (String date : List.of(
+                "0001-01-01T00:00:00-03:00",
+                "2005-12-31T23:59:59-03:00",
+                "2100-01-01T00:00:00-03:00",
+                "+999999999-12-31T23:59:59-03:00")) {
+            assertInvalid(withField("dhEmi", date), "Data de emissão fora do intervalo aceito (2006 a 2099): " + date);
+        }
+    }
+
+    @Test
+    void rejectsIdentifiersOutsideTheLayout() {
+        assertInvalid(withField("CNPJ", "abc"), "CNPJ inválido em emit: abc");
+        assertInvalid(withField("CNPJ", "34.765.120/0001-00"), "CNPJ inválido em emit: 34.765.120/0001-00");
+        assertInvalid(withField("UF", "São Paulo"), "UF inválida em emit/enderEmit: São Paulo");
+        assertInvalid(withField("nNF", "-5"), "Número inválido em ide/nNF: -5");
+        assertInvalid(withField("serie", "-1"), "Número inválido em ide/serie: -1");
+        assertInvalid(
+                fixtureText("nfeproc-lucro-real.xml").replaceFirst("nItem=\"1\"", "nItem=\"-1\""),
+                "Número inválido em det[1]/@nItem: -1");
+    }
+
+    @Test
+    void rejectsInvalidRecipientDocument() {
+        String xml = fixtureText("nfeproc-lucro-real.xml").replace("58290133000120", "58290133");
+
+        assertInvalid(xml, "CNPJ inválido em dest: 58290133");
+    }
+
+    @Test
+    void namesTheFieldThatIsTooLong() {
+        assertInvalid(
+                withField("xNome", "N".repeat(300)), "Texto longo demais em emit/xNome: 300 caracteres (máximo 255)");
+        assertInvalid(
+                withField("xProd", "P".repeat(300)),
+                "Texto longo demais em det[1]/prod/xProd: 300 caracteres (máximo 255)");
+    }
+
+    @Test
+    void explainsThatAnEventIsNotAnInvoice() {
+        assertInvalid(
+                "<procEventoNFe versao=\"1.00\"/>",
+                "Evento de NF-e (cancelamento, carta de correção...) não é uma nota e não altera as já importadas");
+    }
+
+    @Test
+    void malformedXmlMessageIsInPortugueseEvenOnAnEnglishServer() {
+        Locale original = Locale.getDefault();
+        Locale.setDefault(Locale.US);
+        try {
+            assertThatThrownBy(() -> new NfeParser().parse(stream("oi")))
+                    .hasMessage("XML malformado (linha 1): O conteúdo não é permitido no prólogo.");
+        } finally {
+            Locale.setDefault(original);
+        }
+    }
+
+    /** O arquivo de exemplo com o primeiro campo de mesmo nome trocado. */
+    private static String withField(String name, String value) {
+        return fixtureText("nfeproc-lucro-real.xml")
+                .replaceFirst("<" + name + ">[^<]*<", Matcher.quoteReplacement("<" + name + ">" + value + "<"));
     }
 }
