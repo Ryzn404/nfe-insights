@@ -1,5 +1,6 @@
 package com.nfeinsights.nfe;
 
+import java.util.Locale;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -24,6 +25,8 @@ final class SecureXml {
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
             factory.setAttribute("jdk.xml.maxElementDepth", String.valueOf(MAX_DEPTH));
+            // As mensagens vão para o relatório da importação: em português até num servidor em inglês.
+            factory.setAttribute("http://apache.org/xml/properties/locale", Locale.of("pt", "BR"));
             return factory;
         } catch (ParserConfigurationException e) {
             throw new IllegalStateException("Parser XML sem suporte às proteções necessárias", e);
