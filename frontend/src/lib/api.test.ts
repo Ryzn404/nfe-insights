@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiDelete, apiGet, apiUrl } from "./api";
+import { ApiError, apiDelete, apiGet, apiUrl, downloadFile } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -60,3 +60,31 @@ async function failure(): Promise<ApiError> {
   }
   throw new Error("esperava falha");
 }
+
+describe("downloadFile", () => {
+  function stubBrowser() {
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:teste"), revokeObjectURL: vi.fn() }));
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+    });
+    return { names, restore: () => click.mockRestore() };
+  }
+
+  it("salva com o nome que o servidor mandou", async () => {
+    const { names, restore } = stubBrowser();
+    stubFetch(new Response("conteudo", { headers: { "Content-Disposition": 'attachment; filename="nfe-insights-2026-12-22.xlsx"' } }));
+    await downloadFile("/api/export.xlsx", { uf: "SP" });
+    expect(fetch).toHaveBeenCalledWith("http://localhost:8080/api/export.xlsx?uf=SP", undefined);
+    expect(names).toEqual(["nfe-insights-2026-12-22.xlsx"]);
+    restore();
+  });
+
+  it("com o servidor fora do ar, avisa em vez de sair da página ou salvar um erro", async () => {
+    const { names, restore } = stubBrowser();
+    stubFetch(new TypeError("Failed to fetch"));
+    await expect(downloadFile("/api/export.xlsx")).rejects.toThrow("Não foi possível conectar ao servidor");
+    expect(names).toEqual([]);
+    restore();
+  });
+});

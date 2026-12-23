@@ -1,6 +1,6 @@
 "use client";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { CfopChart } from "@/components/dashboard/CfopChart";
 import { EmptyState } from "@/components/dashboard/EmptyState";
@@ -9,11 +9,12 @@ import { KpiCards } from "@/components/dashboard/KpiCards";
 import { MonthlyChart } from "@/components/dashboard/MonthlyChart";
 import { RankingList } from "@/components/dashboard/RankingList";
 import { TaxBreakdown } from "@/components/dashboard/TaxBreakdown";
-import { Button, buttonClasses } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ErrorAlert } from "@/components/ui/ErrorAlert";
 import { Tabs } from "@/components/ui/Tabs";
-import { apiGet, apiUrl } from "@/lib/api";
-import { filtersFromSearchParams, filtersToQuery } from "@/lib/filters";
+import { apiGet, downloadFile } from "@/lib/api";
+import { DASHBOARD_FILTERS, filtersFromSearchParams } from "@/lib/filters";
 import { formatDocument } from "@/lib/format";
 import type { DashboardResponse, FilterOptions } from "@/lib/types";
 
@@ -28,9 +29,8 @@ function Section({ title, children, className = "" }: { title: string; children:
 
 export function DashboardScreen() {
   const params = useSearchParams();
-  const filters = filtersFromSearchParams(new URLSearchParams(params.toString()));
-  const query = filtersToQuery(filters);
-  const hasFilters = query !== "";
+  const filters = filtersFromSearchParams(new URLSearchParams(params.toString()), DASHBOARD_FILTERS);
+  const hasFilters = Object.keys(filters).length > 0;
 
   const dashboard = useQuery({
     queryKey: ["dashboard", filters],
@@ -44,19 +44,20 @@ export function DashboardScreen() {
     staleTime: 0,
   });
 
+  const excel = useMutation({ mutationFn: () => downloadFile("/api/export.xlsx", filters) });
+
   const data = dashboard.data;
-  const exportHref = apiUrl("/api/export.xlsx") + (query ? `?${query}` : "");
+  const reload = () => {
+    dashboard.refetch();
+    if (options.isError) options.refetch();
+  };
 
   if (dashboard.isError && !data) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-6">
         <h1 className="text-2xl font-semibold">Painel</h1>
-        <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          <p>{dashboard.error.message}</p>
-          <Button variant="secondary" className="mt-3" onClick={() => dashboard.refetch()}>
-            Tentar novamente
-          </Button>
-        </div>
+        <FilterBar options={options.data} />
+        <ErrorAlert onRetry={reload}>{dashboard.error.message}</ErrorAlert>
       </div>
     );
   }
@@ -91,18 +92,22 @@ export function DashboardScreen() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Painel</h1>
-        <a href={exportHref} className={buttonClasses("secondary")}>
-          Exportar Excel
-        </a>
+        <Button variant="secondary" onClick={() => excel.mutate()} disabled={excel.isPending}>
+          {excel.isPending ? "Gerando Excel…" : "Exportar Excel"}
+        </Button>
       </div>
 
-      {options.isError && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          <p>Não foi possível carregar as opções de filtro (fornecedores e UFs). Os demais filtros e o painel continuam disponíveis.</p>
-          <Button variant="secondary" onClick={() => options.refetch()} disabled={options.isFetching}>
-            Tentar novamente
-          </Button>
-        </div>
+      {excel.isError && <ErrorAlert>Não foi possível exportar o Excel. {excel.error.message}</ErrorAlert>}
+      {dashboard.isError ? (
+        <ErrorAlert onRetry={reload} retrying={dashboard.isFetching}>
+          Os números abaixo são da última consulta. {dashboard.error.message}
+        </ErrorAlert>
+      ) : (
+        options.isError && (
+          <ErrorAlert onRetry={() => options.refetch()} retrying={options.isFetching}>
+            Não foi possível carregar as opções de filtro (fornecedores e UFs). Os demais filtros e o painel continuam disponíveis.
+          </ErrorAlert>
+        )
       )}
 
       <FilterBar options={options.data} />

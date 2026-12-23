@@ -60,6 +60,21 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   return (await res.json()) as T;
 }
 
+/**
+ * Baixa pelo fetch em vez de um link: com o servidor fora do ar, o link tiraria a pessoa do app, e um erro do
+ * servidor seria salvo como se fosse a planilha.
+ */
+export async function downloadFile(path: string, params?: Record<string, string | undefined>): Promise<void> {
+  const res = await request(path, undefined, params);
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get("Content-Disposition") ?? "")?.[1];
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name ?? path.slice(path.lastIndexOf("/") + 1);
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export async function apiDelete(path: string): Promise<void> {
   await request(path, { method: "DELETE" });
 }
