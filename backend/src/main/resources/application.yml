@@ -20,7 +20,8 @@ spring:
   servlet:
     multipart:
       max-file-size: 50MB
-      max-request-size: 50MB
+      # 50 MB de arquivos mais os cabeçalhos de até 2.000 partes.
+      max-request-size: 52MB
       file-size-threshold: 1MB
   mvc:
     problemdetails:
