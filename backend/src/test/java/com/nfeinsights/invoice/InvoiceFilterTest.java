@@ -25,7 +25,7 @@ class InvoiceFilterTest {
         assertThat(where.clause())
                 .startsWith("WHERE i.issue_date >= :from AND i.issue_date <= :to")
                 .contains("i.issuer_document = :issuer", "i.issuer_uf = :uf")
-                .contains("LOWER(i.issuer_name) LIKE :qLike ESCAPE '\\'")
+                .contains("(LOWER(i.issuer_name), ", "LIKE :qText ESCAPE '\\'")
                 .contains("i.access_key LIKE :qLike ESCAPE '\\'")
                 .contains("EXISTS (SELECT 1 FROM invoice_item qi WHERE qi.invoice_id = i.id")
                 .doesNotContain(":qNumber");
@@ -34,7 +34,8 @@ class InvoiceFilterTest {
                 .containsEntry("to", LocalDate.of(2026, 3, 31))
                 .containsEntry("issuer", "11222333000181")
                 .containsEntry("uf", "SP")
-                .containsEntry("qLike", "%papel 123%");
+                .containsEntry("qLike", "%papel 123%")
+                .containsEntry("qText", "%papel%123%");
     }
 
     @Test
@@ -67,5 +68,25 @@ class InvoiceFilterTest {
         assertThat(new InvoiceFilter(null, null, null, null, "1/2").where("i").params())
                 .as("\"12\" casaria com a chave de quase todas as notas")
                 .doesNotContainKey("qDigits");
+    }
+
+    @Test
+    void textSearchIgnoresAccentsCaseAndExtraSpaces() {
+        SqlWhere where = new InvoiceFilter(null, null, null, null, "  LÂMPADA \u00a0 Led ").where("i");
+
+        assertThat(where.params()).containsEntry("qText", "%lampada%led%");
+    }
+
+    @Test
+    void controlCharactersNeverReachTheDatabase() {
+        assertThat(new InvoiceFilter(null, null, null, "S\0P", "a\0b")
+                        .where("i")
+                        .params())
+                .as("o PostgreSQL recusa o caractere NUL")
+                .containsEntry("uf", "SP")
+                .containsEntry("qText", "%a%b%")
+                .containsEntry("qLike", "%a b%");
+        assertThat(new InvoiceFilter(null, null, null, "\0", "\0").where("i").clause())
+                .isEmpty();
     }
 }
