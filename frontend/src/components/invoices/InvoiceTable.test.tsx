@@ -37,6 +37,13 @@ describe("InvoiceTable", () => {
     expect(screen.getByRole("link", { name: /123/ })).toHaveAttribute("href", "/notas/7");
   });
 
+  it("o nome do link contém o texto visível, para quem navega por voz", () => {
+    render(<InvoiceTable invoices={[invoice]} />);
+    const link = screen.getByRole("link");
+    expect(link).toHaveTextContent("123 / 1");
+    expect(link).toHaveAccessibleName("Abrir nota 123 / 1");
+  });
+
   it("mostra mensagem quando a lista está vazia", () => {
     render(<InvoiceTable invoices={[]} />);
     expect(screen.getByText("Nenhuma nota encontrada.")).toBeInTheDocument();
