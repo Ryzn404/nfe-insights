@@ -21,6 +21,7 @@ vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<typeof import("@/lib/api")>()),
   apiDelete: vi.fn(() => new Promise(() => {})),
   apiGet: vi.fn(),
+  apiPost: vi.fn(() => new Promise(() => {})),
   downloadFile: vi.fn(),
 }));
 vi.mock("@/lib/upload", async (orig) => ({
@@ -78,6 +79,40 @@ describe("ImportScreen: envio e acompanhamento", () => {
     expect(await screen.findByText("Importação não encontrada.")).toBeInTheDocument();
     await act(() => new Promise((done) => setTimeout(done, 1200)));
     expect(apiGet).toHaveBeenCalledTimes(1);
+  });
+
+  it("um endereço editado à mão não consulta outra parte da API", async () => {
+    search = "job=../invoices";
+    vi.mocked(apiGet).mockClear().mockResolvedValue({ content: [] });
+    render(ui());
+    expect(await screen.findByText("Importação não encontrada.")).toBeInTheDocument();
+    expect(apiGet).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Carregar dados de exemplo" })).toBeEnabled();
+  });
+
+  it("outra ação tira da tela o aviso do arquivo recusado", async () => {
+    render(ui());
+    const input = document.querySelector("input[type=file]") as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["x"], "contrato.pdf")] } });
+    expect(screen.getByText(/Remova: contrato.pdf/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Carregar dados de exemplo" }));
+    expect(screen.queryByText(/Remova: contrato.pdf/)).toBeNull();
+  });
+
+  it("se o relatório não carrega, dá para tentar de novo", async () => {
+    search = "job=job-1";
+    let attempts = 0;
+    vi.mocked(apiGet).mockReset().mockImplementation(async (path: string) => {
+      if (!path.endsWith("/files")) return { id: "job-1", status: "COMPLETED", importedCount: 0, duplicateCount: 0, invalidCount: 1 };
+      if (++attempts === 1) throw new ApiError(0, "Sem conexão");
+      return [{ index: 0, fileName: "ruim.xml", outcome: "INVALID", message: "XML malformado", accessKey: null, invoiceId: null }];
+    });
+    render(ui());
+    expect(screen.getByRole("status")).toHaveTextContent("Carregando o relatório…");
+    expect(await screen.findByText(/Não foi possível carregar o relatório de arquivos/)).toBeInTheDocument();
+    expect(screen.queryByText("Carregando o relatório…")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByText("ruim.xml")).toBeInTheDocument();
   });
 
   it("quem saiu da tela durante o envio não é puxado de volta", async () => {
