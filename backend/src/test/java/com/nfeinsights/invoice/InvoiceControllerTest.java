@@ -183,4 +183,36 @@ class InvoiceControllerTest extends IntegrationTest {
                     .andExpect(jsonPath("$.content[0].accessKey").value(key));
         }
     }
+
+    @Test
+    void searchIgnoresAccentsAndExtraSpaces() throws Exception {
+        TestInvoices.invoice()
+                .issuer("11222333000181", "ILUMINAÇÃO São João Ltda", "SP")
+                .item("Lâmpada  LED", "85395200", "5102", 1000)
+                .save(invoices);
+        TestInvoices.invoice().item("Papel", "48025610", "5102", 1000).save(invoices);
+
+        for (String query :
+                new String[] {"lampada led", "LÂMPADA LED", "iluminacao sao joao", "Iluminação\u00a0 São"}) {
+            mockMvc.perform(get("/api/invoices").param("q", query))
+                    .andExpect(jsonPath("$.totalElements").value(1));
+        }
+        mockMvc.perform(get("/api/invoices").param("q", "a\0b").param("uf", "S\0P"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void invalidAddressesAndParametersAreExplainedInPortuguese() throws Exception {
+        mockMvc.perform(get("/api/invoices").param("page", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Valor inválido em \"page\": abc"));
+        mockMvc.perform(get("/api/dashboard").param("from", "2026-02-30"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Data inválida em \"from\": 2026-02-30 (use AAAA-MM-DD)"));
+        for (String address : new String[] {"/api/invoices/abc", "/api/imports/abc", "/api/nada"}) {
+            mockMvc.perform(get(address))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.detail").value("Endereço não encontrado."));
+        }
+    }
 }
