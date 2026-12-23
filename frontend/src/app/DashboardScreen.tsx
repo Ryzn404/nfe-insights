@@ -51,12 +51,14 @@ export function DashboardScreen() {
   useEffect(() => resetExcel, [resetExcel]);
 
   const data = dashboard.data;
+  // Vale para o banco inteiro, então não pode vir do filtro anterior, que ainda está na tela enquanto a resposta não chega.
+  const noInvoices = data?.summary.invoiceCount === 0 && !hasFilters && !dashboard.isPlaceholderData;
   const reload = () => {
     dashboard.refetch();
     if (options.isError) options.refetch();
   };
 
-  if (dashboard.isError && !data) {
+  if (dashboard.isError && (!data || noInvoices)) {
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold">Painel</h1>
@@ -66,7 +68,7 @@ export function DashboardScreen() {
     );
   }
 
-  if (!data) {
+  if (!data || (noInvoices && dashboard.isFetching)) {
     return (
       <div className="space-y-6" aria-busy="true">
         <h1 className="text-2xl font-semibold">Painel</h1>
@@ -81,7 +83,7 @@ export function DashboardScreen() {
     );
   }
 
-  if (data.summary.invoiceCount === 0 && !hasFilters) {
+  if (noInvoices) {
     return (
       <div className="space-y-6">
         <h1 className="text-2xl font-semibold">Painel</h1>

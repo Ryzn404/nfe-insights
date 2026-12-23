@@ -1,14 +1,14 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { InvoiceTable } from "@/components/invoices/InvoiceTable";
 import { Pagination } from "@/components/invoices/Pagination";
 import { Button } from "@/components/ui/Button";
 import { ErrorAlert } from "@/components/ui/ErrorAlert";
 import { apiGet } from "@/lib/api";
-import { filtersFromSearchParams, filtersToQuery, LIST_FILTERS, MAX_QUERY } from "@/lib/filters";
+import { filtersFromSearchParams, filtersToQuery, LIST_FILTERS, MAX_QUERY, replaceQuery } from "@/lib/filters";
 import type { InvoiceSummary, PageResponse } from "@/lib/types";
 
 const PAGE_SIZE = 20;
@@ -16,8 +16,6 @@ const PAGE_SIZE = 20;
 const MAX_PAGE = 2_147_483_647;
 
 export function InvoiceListScreen() {
-  const router = useRouter();
-  const pathname = usePathname();
   const searchParams = useSearchParams();
   const filters = filtersFromSearchParams(new URLSearchParams(searchParams.toString()), LIST_FILTERS);
   // Na URL a página é 1-based; a API usa índice zero-based.
@@ -49,8 +47,7 @@ export function InvoiceListScreen() {
   }
 
   function go(nextFilters: typeof filters, nextPage: number) {
-    const query = listQuery(nextFilters, nextPage);
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    replaceQuery(listQuery(nextFilters, nextPage));
   }
 
   function submit(e: React.FormEvent) {
@@ -65,6 +62,8 @@ export function InvoiceListScreen() {
   }
 
   const data = list.data;
+  // Uma lista vazia guardada pode ser de antes da importação: só vale depois de conferida.
+  const loading = !data || (data.totalElements === 0 && list.isFetching);
   const pageExists = !data || data.totalPages === 0 || data.page < data.totalPages;
 
   return (
@@ -96,7 +95,7 @@ export function InvoiceListScreen() {
 
       {list.isError && !data ? (
         <ErrorAlert onRetry={() => list.refetch()}>{list.error.message}</ErrorAlert>
-      ) : !data ? (
+      ) : loading ? (
         <div aria-busy="true" className="space-y-2">
           <p role="status" className="sr-only">Carregando notas…</p>
           {Array.from({ length: 6 }, (_, i) => (

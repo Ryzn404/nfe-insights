@@ -5,14 +5,12 @@ import { Activity } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardScreen } from "./DashboardScreen";
 
-const replace = vi.fn();
 const apiGet = vi.fn();
 const downloadFile = vi.fn();
 let search = "uf=RS";
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace }),
-  usePathname: () => "/",
+  useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(search),
 }));
 vi.mock("@/lib/api", () => ({
@@ -119,5 +117,59 @@ describe("DashboardScreen", () => {
     rerender(screenIn("hidden"));
     rerender(screenIn("visible"));
     expect(screen.queryByText(/Servidor fora do ar/)).toBeNull();
+  });
+
+  /** Responde ao painel só quando o teste manda; os filtros respondem na hora. */
+  function slowDashboard(quick?: (params: { uf?: string }) => unknown) {
+    let answer: (value: unknown) => void = () => {};
+    apiGet.mockImplementation(async (path: string, params: { uf?: string }) => {
+      if (path !== "/api/dashboard") return filterOptions;
+      return quick?.(params) ?? new Promise((resolve) => { answer = resolve; });
+    });
+    return (value: unknown) => answer(value);
+  }
+
+  it("ao limpar um filtro sem resultado, mantém os filtros na tela até a resposta chegar", async () => {
+    const answer = slowDashboard((params) => (params.uf ? emptyDashboard : undefined));
+    const client = new QueryClient();
+    const { rerender } = render(ui(client));
+    await screen.findByText("Nenhuma nota encontrada para os filtros atuais.");
+    const field = screen.getByLabelText("De");
+    search = "";
+    rerender(ui(client));
+    expect(screen.queryByText("Nenhuma nota importada ainda")).toBeNull();
+    expect(screen.getByLabelText("De")).toBe(field);
+    answer(dashboard);
+    expect(await screen.findByText(/123,45/)).toBeInTheDocument();
+    expect(screen.getByLabelText("De")).toBe(field);
+  });
+
+  it("depois de importar, espera os números novos em vez de dizer que falta importar", async () => {
+    search = "";
+    const answer = slowDashboard();
+    const client = new QueryClient();
+    client.setQueryData(["dashboard", {}], emptyDashboard);
+    render(ui(client));
+    expect(screen.queryByText("Nenhuma nota importada ainda")).toBeNull();
+    expect(screen.getByText("Carregando painel…")).toBeInTheDocument();
+    answer(dashboard);
+    expect(await screen.findByText(/123,45/)).toBeInTheDocument();
+  });
+
+  it("se não dá para confirmar que não há notas, mostra o erro em vez de pedir para importar", async () => {
+    search = "";
+    apiGet.mockRejectedValue(new Error("Servidor fora do ar"));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["dashboard", {}], emptyDashboard);
+    render(ui(client));
+    expect(await screen.findByText("Servidor fora do ar")).toBeInTheDocument();
+    expect(screen.queryByText("Nenhuma nota importada ainda")).toBeNull();
+  });
+
+  it("sem nenhuma nota no banco, convida a importar", async () => {
+    search = "";
+    apiGet.mockImplementation(async (path: string) => (path === "/api/dashboard" ? emptyDashboard : filterOptions));
+    render(ui());
+    expect(await screen.findByText("Nenhuma nota importada ainda")).toBeInTheDocument();
   });
 });
