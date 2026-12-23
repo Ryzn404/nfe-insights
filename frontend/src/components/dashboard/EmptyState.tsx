@@ -12,8 +12,12 @@ export function EmptyState() {
   const router = useRouter();
   const sample = useMutation({
     mutationFn: () => apiPost<ImportJob>("/api/imports/sample"),
-    onSuccess: (job) => router.push(`/importar?job=${encodeURIComponent(job.id)}`),
   });
+
+  // Quem navega é o mutate(): ele não chama de volta se a pessoa já saiu daqui.
+  function load() {
+    sample.mutate(undefined, { onSuccess: (job) => router.push(`/importar?job=${encodeURIComponent(job.id)}`) });
+  }
 
   return (
     <Card className="mx-auto max-w-xl py-10 text-center">
@@ -25,7 +29,7 @@ export function EmptyState() {
         <Link href="/importar" className={buttonClasses("primary")}>
           Importar notas
         </Link>
-        <Button variant="secondary" onClick={() => sample.mutate()} disabled={sample.isPending}>
+        <Button variant="secondary" onClick={load} disabled={sample.isPending}>
           {sample.isPending ? "Carregando…" : "Carregar exemplo"}
         </Button>
       </div>

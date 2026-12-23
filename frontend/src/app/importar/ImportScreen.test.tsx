@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Activity } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,10 +10,11 @@ import { ImportScreen } from "./ImportScreen";
 
 const push = vi.fn();
 const replace = vi.fn();
+const router = { push, replace };
 let search = "";
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace }),
+  useRouter: () => router,
   useSearchParams: () => new URLSearchParams(search),
 }));
 vi.mock("@/lib/api", async (orig) => ({
@@ -157,5 +158,31 @@ describe("ImportScreen: ao sair e voltar", () => {
       await new Promise((done) => setTimeout(done, 20));
     });
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("o relatório de um envio que terminou depois da saída abre na volta", async () => {
+    let finish = () => {};
+    vi.mocked(uploadFiles).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve({ id: "job-9" } as ImportJob); }));
+    const { rerender, container } = render(screenIn("visible"));
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(["<nfe/>"], "nota.xml")] } });
+    rerender(screenIn("hidden"));
+    await act(async () => {
+      finish();
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+    rerender(screenIn("visible"));
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/importar?job=job-9");
+  });
+
+  it("depois de apagar tudo, nenhuma tela guarda os números antigos", async () => {
+    vi.mocked(apiDelete).mockResolvedValueOnce();
+    client.setQueryData(["dashboard", {}], { summary: "antigo" });
+    render(screenIn("visible"));
+    await userEvent.click(screen.getByRole("button", { name: "Apagar todos os dados" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sim, apagar tudo" }));
+    expect(await screen.findByText("Todos os dados foram apagados.")).toBeInTheDocument();
+    expect(client.getQueryData(["dashboard", {}])).toBeUndefined();
   });
 });
