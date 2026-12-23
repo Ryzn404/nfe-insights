@@ -18,4 +18,14 @@ describe("filtros na URL", () => {
   it("ignora parâmetros desconhecidos", () => {
     expect(filtersFromSearchParams(new URLSearchParams("job=1&uf=RJ"))).toEqual({ uf: "RJ" });
   });
+
+  it("descarta da URL o que nenhum campo consegue mostrar", () => {
+    const parse = (query: string) => filtersFromSearchParams(new URLSearchParams(query));
+    expect(parse("from=abc&to=2026-02-30&uf=São Paulo&issuer=abc")).toEqual({});
+    expect(parse("from=20266-01-01&to=0002-06-01")).toEqual({});
+    expect(parse("uf=sp&issuer=11.222.333/0001-81")).toEqual({ uf: "SP", issuer: "11222333000181" });
+  });
+  it("corta uma busca que não caberia no endereço da chamada", () => {
+    expect(filtersFromSearchParams(new URLSearchParams({ q: "a".repeat(5000) })).q).toHaveLength(200);
+  });
 });

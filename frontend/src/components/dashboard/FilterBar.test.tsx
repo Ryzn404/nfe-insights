@@ -70,4 +70,42 @@ describe("FilterBar", () => {
     expect(clear).toBeDisabled();
     expect(screen.getByLabelText("De")).toHaveFocus();
   });
+
+  it("digitar o ano dígito a dígito só filtra quando a data está completa", () => {
+    render(<FilterBar options={options} />);
+    const field = screen.getByLabelText("De");
+    for (const partial of ["0002-06-01", "0020-06-01", "0202-06-01"]) {
+      fireEvent.change(field, { target: { value: partial } });
+      expect(field).toHaveValue(partial);
+    }
+    expect(replace).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: "2026-06-01" } });
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/?from=2026-06-01", { scroll: false });
+  });
+
+  it("ano digitado com dois dígitos vira 20xx ao sair do campo", () => {
+    render(<FilterBar options={options} />);
+    const field = screen.getByLabelText("Até");
+    fireEvent.change(field, { target: { value: "0026-06-30" } });
+    fireEvent.blur(field);
+    expect(field).toHaveValue("2026-06-30");
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/?to=2026-06-30", { scroll: false });
+  });
+
+  it("data pela metade volta ao filtro atual ao sair do campo", () => {
+    search = "from=2026-02-01";
+    render(<FilterBar options={options} />);
+    const field = screen.getByLabelText("De");
+    fireEvent.change(field, { target: { value: "0202-02-01" } });
+    fireEvent.blur(field);
+    expect(field).toHaveValue("2026-02-01");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("mostra o fornecedor e a UF da URL mesmo fora das opções", () => {
+    search = "issuer=99888777000166&uf=AC";
+    render(<FilterBar options={options} />);
+    expect(screen.getByLabelText("Fornecedor")).toHaveDisplayValue("99.888.777/0001-66");
+    expect(screen.getByLabelText("UF")).toHaveDisplayValue("AC");
+  });
 });

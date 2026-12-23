@@ -1,17 +1,36 @@
-export type Filters = {
-  from?: string;
-  to?: string;
-  issuer?: string;
-  uf?: string;
-  q?: string;
+const KEYS = ["from", "to", "issuer", "uf", "q"] as const;
+type Key = (typeof KEYS)[number];
+
+export type Filters = Partial<Record<Key, string>>;
+
+/** Cada tela lê da URL só os filtros que mostra: um filtro invisível deixaria os números sem explicação. */
+export const DASHBOARD_FILTERS: readonly Key[] = ["from", "to", "issuer", "uf"];
+export const LIST_FILTERS: readonly Key[] = ["q"];
+
+export const MAX_QUERY = 200;
+
+/** Uma data que existe, com ano de quatro dígitos. Durante a digitação o navegador informa 0002-06-01. */
+export function isCompleteDate(value: string): boolean {
+  if (!/^[1-9]\d{3}-\d\d-\d\d$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
+const completeDate = (value: string) => (isCompleteDate(value) ? value : "");
+
+/** O valor como o campo o mostra, ou vazio se a URL foi editada com algo que nenhum campo mostraria. */
+const clean: Record<Key, (value: string) => string> = {
+  from: completeDate,
+  to: completeDate,
+  issuer: (value) => value.replace(/\D/g, ""),
+  uf: (value) => (/^[a-z]{2}$/i.test(value) ? value.toUpperCase() : ""),
+  q: (value) => value.slice(0, MAX_QUERY),
 };
 
-const KEYS = ["from", "to", "issuer", "uf", "q"] as const;
-
-export function filtersFromSearchParams(params: URLSearchParams): Filters {
+export function filtersFromSearchParams(params: URLSearchParams, keys: readonly Key[] = KEYS): Filters {
   const filters: Filters = {};
-  for (const key of KEYS) {
-    const value = params.get(key);
+  for (const key of keys) {
+    const value = clean[key](params.get(key) ?? "");
     if (value) filters[key] = value;
   }
   return filters;
