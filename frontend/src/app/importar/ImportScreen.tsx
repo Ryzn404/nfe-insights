@@ -60,6 +60,8 @@ export function ImportScreen() {
 
   // O que navega ou avisa na tela fica no mutate(): ele não chama de volta se a pessoa já saiu daqui.
   const upload = useMutation({
+    // O navegador só informa o progresso depois de conectar, e um servidor parado pode demorar a acordar.
+    onMutate: () => setUploadPercent(0),
     mutationFn: (files: File[]) => uploadFiles(files, setUploadPercent),
     onSuccess: (created) => {
       unseenJob.current = created.id;
@@ -197,10 +199,10 @@ export function ImportScreen() {
         {uploadPercent !== null && <ImportProgress phase="uploading" uploadPercent={uploadPercent} />}
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="secondary" onClick={loadSample} disabled={busy}>
-            Carregar dados de exemplo
+            {sample.isPending ? "Carregando dados de exemplo…" : "Carregar dados de exemplo"}
           </Button>
           <Button variant="ghost" onClick={downloadDemo} disabled={demo.isPending}>
-            Baixar ZIP de demonstração
+            {demo.isPending ? "Baixando ZIP de demonstração…" : "Baixar ZIP de demonstração"}
           </Button>
           <Button ref={deleteTriggerRef} variant="danger" className="sm:ml-auto" onClick={askToDelete} disabled={busy || wipe.isPending}>
             Apagar todos os dados

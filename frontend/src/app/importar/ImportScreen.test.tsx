@@ -144,6 +144,22 @@ describe("ImportScreen: envio e acompanhamento", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith("/importar?job=job-7"));
   });
 
+  it("com o servidor demorando a responder, diz o que está fazendo", async () => {
+    vi.mocked(uploadFiles).mockReturnValue(new Promise(() => {}));
+    vi.mocked(downloadFile).mockReturnValue(new Promise(() => {}));
+    render(ui());
+    await userEvent.click(screen.getByRole("button", { name: "Baixar ZIP de demonstração" }));
+    expect(screen.getByRole("button", { name: "Baixando ZIP de demonstração…" })).toBeDisabled();
+    await userEvent.upload(screen.getByLabelText("Escolher arquivos XML ou ZIP"), new File(["<NFe/>"], "a.xml"));
+    expect(screen.getByRole("progressbar", { name: "Envio dos arquivos" })).toHaveAttribute("aria-valuenow", "0");
+  });
+
+  it("com o servidor demorando a criar o exemplo, o botão avisa", async () => {
+    render(ui());
+    await userEvent.click(screen.getByRole("button", { name: "Carregar dados de exemplo" }));
+    expect(screen.getByRole("button", { name: "Carregando dados de exemplo…" })).toBeDisabled();
+  });
+
   it("quem saiu da tela durante o envio não é puxado de volta", async () => {
     let finish: (job: ImportJob) => void = () => {};
     vi.mocked(uploadFiles).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
