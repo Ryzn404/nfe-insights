@@ -8,9 +8,13 @@ import { ImportProgress } from "@/components/import/ImportProgress";
 import { ImportReport } from "@/components/import/ImportReport";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ErrorAlert } from "@/components/ui/ErrorAlert";
 import { ApiError, apiDelete, apiGet, apiPost, downloadFile } from "@/lib/api";
 import type { ImportFileResult, ImportJob } from "@/lib/types";
 import { uploadFiles, validateSelection } from "@/lib/upload";
+
+/** O identificador entra no caminho da API: com "../invoices", a tela consultaria outro endereço sem parar. */
+const JOB_ID = /^[\w-]+$/;
 
 const isDone = (job?: ImportJob) => job?.status === "COMPLETED" || job?.status === "FAILED";
 const isMissing = (error: Error | null) => error instanceof ApiError && error.status === 404;
@@ -18,7 +22,8 @@ const isMissing = (error: Error | null) => error instanceof ApiError && error.st
 export function ImportScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const jobId = useSearchParams().get("job");
+  const jobParam = useSearchParams().get("job");
+  const jobId = jobParam && JOB_ID.test(jobParam) ? jobParam : null;
 
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [selectionError, setSelectionError] = useState<string | null>(null);
@@ -49,7 +54,6 @@ export function ImportScreen() {
 
   function openJob(id: string) {
     unseenJob.current = null;
-    setDeleted(false);
     router.push(`/importar?job=${encodeURIComponent(id)}`);
   }
 
@@ -132,20 +136,41 @@ export function ImportScreen() {
     router.replace(`/importar?job=${encodeURIComponent(id)}`);
   }, [jobId, router]);
 
-  function handleFiles(files: File[]) {
+  /** Cada ação começa sem os avisos da anterior. */
+  function clearNotices() {
     setActionError(null);
+    setSelectionError(null);
+    setDeleted(false);
+  }
+
+  function handleFiles(files: File[]) {
+    clearNotices();
     const result = validateSelection(files);
     if (!result.ok) {
       setSelectionError(result.message);
       return;
     }
-    setSelectionError(null);
     upload.mutate(files, { onSuccess: (created) => openJob(created.id) });
   }
 
+  function loadSample() {
+    clearNotices();
+    sample.mutate(undefined, { onSuccess: (created) => openJob(created.id) });
+  }
+
+  function downloadDemo() {
+    clearNotices();
+    demo.mutate();
+  }
+
+  function askToDelete() {
+    clearNotices();
+    setConfirmingDelete(true);
+  }
+
   const busy = upload.isPending || sample.isPending || (!!job && !isDone(job));
-  const loadError =
-    jobQuery.error instanceof ApiError ? jobQuery.error.message : jobQuery.error ? "Não foi possível carregar a importação." : null;
+  const loadError = jobParam && !jobId ? "Importação não encontrada." : jobQuery.error?.message;
+  const loadingReport = jobQuery.isLoading || (isDone(job) && filesQuery.isLoading);
 
   return (
     <div className="space-y-6">
@@ -158,23 +183,13 @@ export function ImportScreen() {
         <DropZone onFiles={handleFiles} disabled={busy} error={selectionError} />
         {uploadPercent !== null && <ImportProgress phase="uploading" uploadPercent={uploadPercent} />}
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="secondary" onClick={() => {
-              setActionError(null);
-              sample.mutate(undefined, { onSuccess: (created) => openJob(created.id) });
-            }} disabled={busy}>
+          <Button variant="secondary" onClick={loadSample} disabled={busy}>
             Carregar dados de exemplo
           </Button>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setActionError(null);
-              demo.mutate();
-            }}
-            disabled={demo.isPending}
-          >
+          <Button variant="ghost" onClick={downloadDemo} disabled={demo.isPending}>
             Baixar ZIP de demonstração
           </Button>
-          <Button ref={deleteTriggerRef} variant="danger" className="sm:ml-auto" onClick={() => setConfirmingDelete(true)} disabled={busy || wipe.isPending}>
+          <Button ref={deleteTriggerRef} variant="danger" className="sm:ml-auto" onClick={askToDelete} disabled={busy || wipe.isPending}>
             Apagar todos os dados
           </Button>
         </div>
@@ -216,6 +231,7 @@ export function ImportScreen() {
         <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{loadError}</p>
       )}
 
+      {loadingReport && <p role="status" className="text-sm text-slate-600">Carregando o relatório…</p>}
       {job && !isDone(job) && (
         <Card>
           <ImportProgress phase="processing" processed={job.processedFiles} total={job.totalFiles} />
@@ -228,7 +244,9 @@ export function ImportScreen() {
       )}
       {job && isDone(job) && filesQuery.data && <ImportReport job={job} files={filesQuery.data} />}
       {job && isDone(job) && filesQuery.isError && (
-        <p role="alert" className="text-sm text-red-800">Não foi possível carregar o relatório de arquivos.</p>
+        <ErrorAlert onRetry={() => filesQuery.refetch()} retrying={filesQuery.isFetching}>
+          Não foi possível carregar o relatório de arquivos. {filesQuery.error.message}
+        </ErrorAlert>
       )}
     </div>
   );
