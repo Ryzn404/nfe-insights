@@ -1,9 +1,9 @@
 "use client";
 
 import { useRef, useState, type ComponentProps } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/Button";
-import { DASHBOARD_FILTERS, filtersFromSearchParams, filtersToQuery, isCompleteDate, type Filters } from "@/lib/filters";
+import { DASHBOARD_FILTERS, filtersFromSearchParams, filtersToQuery, isCompleteDate, replaceQuery, type Filters } from "@/lib/filters";
 import { formatDocument } from "@/lib/format";
 import type { FilterOptions } from "@/lib/types";
 
@@ -52,17 +52,15 @@ function DateField({ value, onCommit, ...props }: { value: string; onCommit: (va
 }
 
 export function FilterBar({ options }: { options?: FilterOptions }) {
-  const router = useRouter();
-  const pathname = usePathname();
   const searchParams = useSearchParams();
   const filters = filtersFromSearchParams(new URLSearchParams(searchParams.toString()), DASHBOARD_FILTERS);
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const hasFilters = Object.keys(filters).length > 0;
 
+  /** Parte da URL do momento, não da última renderização: dois filtros trocados em seguida perdiam o primeiro. */
   function update(patch: Partial<Filters>) {
-    const next: Filters = { ...filters, ...patch };
-    const query = filtersToQuery(next);
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    const current = filtersFromSearchParams(new URLSearchParams(window.location.search), DASHBOARD_FILTERS);
+    replaceQuery(filtersToQuery({ ...current, ...patch }));
   }
 
   return (
@@ -130,7 +128,7 @@ export function FilterBar({ options }: { options?: FilterOptions }) {
           onClick={() => {
             // "Limpar" fica desabilitado depois do clique; o foco vai para o primeiro campo.
             firstFieldRef.current?.focus();
-            router.replace(pathname, { scroll: false });
+            replaceQuery("");
           }}
         >
           Limpar
