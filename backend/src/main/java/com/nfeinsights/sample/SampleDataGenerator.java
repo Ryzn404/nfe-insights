@@ -187,6 +187,8 @@ public class SampleDataGenerator {
     /**
      * MVA ajustada das compras interestaduais: [(1 + MVA) x (1 - alíquota interestadual) / (1 - alíquota interna)] - 1.
      * Compensa o ICMS menor na origem, para a mercadoria chegar ao destino com a mesma carga da compra interna.
+     *
+     * <p>Fórmula do Protocolo ICMS 17/85, cláusula terceira, § 1º, e do Convênio ICMS 52/17.
      */
     private static int adjustedMargin(int margin, int interstateRate, int internalRate) {
         long numerator = (10_000L + margin) * (10_000 - interstateRate);
