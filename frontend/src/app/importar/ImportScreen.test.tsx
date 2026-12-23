@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Activity } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,6 +33,7 @@ beforeEach(() => {
   push.mockClear();
   replace.mockClear();
   search = "";
+  vi.mocked(apiGet).mockReset().mockResolvedValue({ runningImportId: null });
 });
 
 const runningJob = {
@@ -134,6 +135,15 @@ describe("ImportScreen: envio e acompanhamento", () => {
     expect(screen.getByRole("button", { name: "Carregar dados de exemplo" })).toBeEnabled();
   });
 
+  it("aberta em outra aba, mostra a importação que está rodando", async () => {
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      if (path !== "/api/invoices") throw new Error(path);
+      return { runningImportId: "job-7" };
+    });
+    render(ui());
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith("/importar?job=job-7"));
+  });
+
   it("quem saiu da tela durante o envio não é puxado de volta", async () => {
     let finish: (job: ImportJob) => void = () => {};
     vi.mocked(uploadFiles).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
@@ -228,6 +238,37 @@ describe("ImportScreen: ao sair e voltar", () => {
     expect(replace).not.toHaveBeenCalled();
     rerender(screenIn("visible"));
     expect(replace).toHaveBeenCalledExactlyOnceWith("/importar?job=job-9");
+  });
+
+  it("quem saiu no meio de uma importação volta para ela pelo menu", async () => {
+    search = "job=job-7";
+    vi.mocked(apiGet).mockResolvedValue(runningJob);
+    const { rerender } = render(screenIn("visible"));
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    rerender(screenIn("hidden"));
+    search = "";
+    // Ela pode ter acabado enquanto isso: o relatório ainda não foi visto.
+    vi.mocked(apiGet).mockResolvedValue({ runningImportId: null });
+    rerender(screenIn("visible"));
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/importar?job=job-7");
+  });
+
+  it("quem já viu a importação acabar encontra a tela pronta para outro envio", async () => {
+    search = "job=job-8";
+    let status = "RUNNING";
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      if (path === "/api/invoices") return { runningImportId: null };
+      return path.endsWith("/files") ? [] : { ...runningJob, id: "job-8", status };
+    });
+    const { rerender } = render(screenIn("visible"));
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    status = "COMPLETED";
+    expect(await screen.findByRole("heading", { name: "Relatório da importação" })).toBeInTheDocument();
+    rerender(screenIn("hidden"));
+    search = "";
+    rerender(screenIn("visible"));
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("depois de apagar tudo, nenhuma tela guarda os números antigos", async () => {

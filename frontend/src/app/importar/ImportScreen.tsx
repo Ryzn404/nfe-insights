@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ErrorAlert } from "@/components/ui/ErrorAlert";
 import { ApiError, apiDelete, apiGet, apiPost, downloadFile } from "@/lib/api";
-import type { ImportFileResult, ImportJob } from "@/lib/types";
+import type { ImportFileResult, ImportJob, InvoicePage } from "@/lib/types";
 import { uploadFiles, validateSelection } from "@/lib/upload";
 
 /** O identificador entra no caminho da API: com "../invoices", a tela consultaria outro endereço sem parar. */
@@ -33,7 +33,7 @@ export function ImportScreen() {
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
-  /** Importação criada depois que a pessoa saiu daqui: o relatório abre quando ela voltar. */
+  /** Importação que a pessoa ainda não viu acabar: sem ?job= no endereço, a tela volta para ela. */
   const unseenJob = useRef<string | null>(null);
 
   const jobQuery = useQuery({
@@ -55,7 +55,6 @@ export function ImportScreen() {
   });
 
   function openJob(id: string) {
-    unseenJob.current = null;
     router.push(`/importar?job=${encodeURIComponent(id)}`);
   }
 
@@ -132,11 +131,23 @@ export function ImportScreen() {
   );
 
   useEffect(() => {
-    if (jobId || !unseenJob.current) return;
-    const id = unseenJob.current;
-    unseenJob.current = null;
-    router.replace(`/importar?job=${encodeURIComponent(id)}`);
-  }, [jobId, router]);
+    if (job) unseenJob.current = isDone(job) ? null : job.id;
+    else if (missing) unseenJob.current = null;
+  }, [job, missing]);
+
+  // O menu e uma aba nova abrem /importar sem ?job=. A lista de notas já informa a importação que estiver rodando.
+  useEffect(() => {
+    if (jobParam) return;
+    let left = false;
+    async function resume() {
+      const id = unseenJob.current ?? (await apiGet<InvoicePage>("/api/invoices", { size: 1 })).runningImportId;
+      if (id && !left) router.replace(`/importar?job=${encodeURIComponent(id)}`);
+    }
+    resume().catch(() => {}); // sem resposta, a tela continua servindo para importar
+    return () => {
+      left = true;
+    };
+  }, [jobParam, router]);
 
   /** Cada ação começa sem os avisos da anterior. */
   function clearNotices() {
