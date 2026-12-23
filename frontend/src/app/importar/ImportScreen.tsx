@@ -6,13 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import { DropZone } from "@/components/import/DropZone";
 import { ImportProgress } from "@/components/import/ImportProgress";
 import { ImportReport } from "@/components/import/ImportReport";
-import { Button, buttonClasses } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { ApiError, apiDelete, apiGet, apiPost, apiUrl } from "@/lib/api";
+import { ApiError, apiDelete, apiGet, apiPost, downloadFile } from "@/lib/api";
 import type { ImportFileResult, ImportJob } from "@/lib/types";
 import { uploadFiles, validateSelection } from "@/lib/upload";
 
 const isDone = (job?: ImportJob) => job?.status === "COMPLETED" || job?.status === "FAILED";
+const isMissing = (error: Error | null) => error instanceof ApiError && error.status === 404;
 
 export function ImportScreen() {
   const router = useRouter();
@@ -32,7 +33,8 @@ export function ImportScreen() {
     queryKey: ["import-job", jobId],
     queryFn: () => apiGet<ImportJob>(`/api/imports/${jobId}`),
     enabled: !!jobId,
-    refetchInterval: (q) => (isDone(q.state.data) ? false : 500),
+    retry: (count, error) => !isMissing(error) && count < 1,
+    refetchInterval: (q) => (isDone(q.state.data) || isMissing(q.state.error) ? false : 500),
   });
   const job = jobQuery.data;
 
@@ -48,16 +50,20 @@ export function ImportScreen() {
     router.push(`/importar?job=${encodeURIComponent(id)}`);
   }
 
+  // Quem abre o relatório é o mutate(): ele não chama de volta se a pessoa já saiu desta tela.
   const upload = useMutation({
     mutationFn: (files: File[]) => uploadFiles(files, setUploadPercent),
-    onSuccess: (created) => openJob(created.id),
     onError: (e: Error) => setActionError(e.message),
     onSettled: () => setUploadPercent(null),
   });
 
   const sample = useMutation({
     mutationFn: () => apiPost<ImportJob>("/api/imports/sample"),
-    onSuccess: (created) => openJob(created.id),
+    onError: (e: Error) => setActionError(e.message),
+  });
+
+  const demo = useMutation({
+    mutationFn: () => downloadFile("/api/samples/demo.zip"),
     onError: (e: Error) => setActionError(e.message),
   });
 
@@ -98,7 +104,7 @@ export function ImportScreen() {
       return;
     }
     setSelectionError(null);
-    upload.mutate(files);
+    upload.mutate(files, { onSuccess: (created) => openJob(created.id) });
   }
 
   const busy = upload.isPending || sample.isPending || (!!job && !isDone(job));
@@ -116,12 +122,22 @@ export function ImportScreen() {
         <DropZone onFiles={handleFiles} disabled={busy} error={selectionError} />
         {uploadPercent !== null && <ImportProgress phase="uploading" uploadPercent={uploadPercent} />}
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="secondary" onClick={() => { setActionError(null); sample.mutate(); }} disabled={busy}>
+          <Button variant="secondary" onClick={() => {
+              setActionError(null);
+              sample.mutate(undefined, { onSuccess: (created) => openJob(created.id) });
+            }} disabled={busy}>
             Carregar dados de exemplo
           </Button>
-          <a href={apiUrl("/api/samples/demo.zip")} download className={buttonClasses("ghost")}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setActionError(null);
+              demo.mutate();
+            }}
+            disabled={demo.isPending}
+          >
             Baixar ZIP de demonstração
-          </a>
+          </Button>
           <Button ref={deleteTriggerRef} variant="danger" className="sm:ml-auto" onClick={() => setConfirmingDelete(true)} disabled={busy || wipe.isPending}>
             Apagar todos os dados
           </Button>
