@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
+import { useEffect } from "react";
 import { CfopChart } from "@/components/dashboard/CfopChart";
 import { EmptyState } from "@/components/dashboard/EmptyState";
 import { FilterBar } from "@/components/dashboard/FilterBar";
@@ -45,6 +46,9 @@ export function DashboardScreen() {
   });
 
   const excel = useMutation({ mutationFn: () => downloadFile("/api/export.xlsx", filters) });
+  // Ao navegar, o Next esconde esta tela e guarda o estado: na volta, o erro antigo já não valeria.
+  const resetExcel = excel.reset;
+  useEffect(() => resetExcel, [resetExcel]);
 
   const data = dashboard.data;
   const reload = () => {

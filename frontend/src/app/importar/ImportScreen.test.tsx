@@ -1,17 +1,19 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
+import { Activity } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiGet, downloadFile } from "@/lib/api";
+import { ApiError, apiDelete, apiGet, downloadFile } from "@/lib/api";
 import type { ImportJob } from "@/lib/types";
 import { uploadFiles } from "@/lib/upload";
 import { ImportScreen } from "./ImportScreen";
 
 const push = vi.fn();
+const replace = vi.fn();
 let search = "";
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, replace: vi.fn() }),
+  useRouter: () => ({ push, replace }),
   useSearchParams: () => new URLSearchParams(search),
 }));
 vi.mock("@/lib/api", async (orig) => ({
@@ -27,6 +29,7 @@ vi.mock("@/lib/upload", async (orig) => ({
 
 beforeEach(() => {
   push.mockClear();
+  replace.mockClear();
   search = "";
 });
 
@@ -105,5 +108,54 @@ describe("ImportScreen: envio e acompanhamento", () => {
     await userEvent.click(screen.getByRole("button", { name: "Baixar ZIP de demonstração" }));
     expect(downloadFile).toHaveBeenCalledWith("/api/samples/demo.zip");
     expect(await screen.findByText("Servidor fora do ar")).toBeInTheDocument();
+  });
+});
+
+/** O Next guarda a tela anterior escondida num Activity, com o estado dela. */
+describe("ImportScreen: ao sair e voltar", () => {
+  const client = new QueryClient();
+  const screenIn = (mode: "visible" | "hidden") => (
+    <QueryClientProvider client={client}>
+      <Activity mode={mode}>
+        <ImportScreen />
+      </Activity>
+    </QueryClientProvider>
+  );
+
+  it("não repete o aviso de que tudo foi apagado", async () => {
+    vi.mocked(apiDelete).mockResolvedValueOnce();
+    const { rerender } = render(screenIn("visible"));
+    await userEvent.click(screen.getByRole("button", { name: "Apagar todos os dados" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sim, apagar tudo" }));
+    expect(await screen.findByText("Todos os dados foram apagados.")).toBeInTheDocument();
+    rerender(screenIn("hidden"));
+    rerender(screenIn("visible"));
+    expect(screen.queryByText("Todos os dados foram apagados.")).toBeNull();
+  });
+
+  it("não deixa a confirmação de apagar aberta nem um erro antigo", async () => {
+    vi.mocked(downloadFile).mockRejectedValue(new ApiError(0, "Servidor fora do ar"));
+    const { rerender } = render(screenIn("visible"));
+    await userEvent.click(screen.getByRole("button", { name: "Baixar ZIP de demonstração" }));
+    expect(await screen.findByText("Servidor fora do ar")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Apagar todos os dados" }));
+    rerender(screenIn("hidden"));
+    rerender(screenIn("visible"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByText("Servidor fora do ar")).toBeNull();
+  });
+
+  it("quem saiu enquanto os dados eram apagados não é puxado de volta", async () => {
+    let finish = () => {};
+    vi.mocked(apiDelete).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const { rerender } = render(screenIn("visible"));
+    await userEvent.click(screen.getByRole("button", { name: "Apagar todos os dados" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sim, apagar tudo" }));
+    rerender(screenIn("hidden"));
+    await act(async () => {
+      finish();
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(replace).not.toHaveBeenCalled();
   });
 });

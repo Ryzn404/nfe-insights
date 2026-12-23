@@ -50,7 +50,7 @@ export function ImportScreen() {
     router.push(`/importar?job=${encodeURIComponent(id)}`);
   }
 
-  // Quem abre o relatório é o mutate(): ele não chama de volta se a pessoa já saiu desta tela.
+  // O que navega ou avisa na tela fica no mutate(): ele não chama de volta se a pessoa já saiu daqui.
   const upload = useMutation({
     mutationFn: (files: File[]) => uploadFiles(files, setUploadPercent),
     onError: (e: Error) => setActionError(e.message),
@@ -69,19 +69,26 @@ export function ImportScreen() {
 
   const wipe = useMutation({
     mutationFn: () => apiDelete("/api/invoices"),
-    onSuccess: async () => {
-      setConfirmingDelete(false);
-      setDeleted(true);
+    onSuccess: () => {
       queryClient.removeQueries({ queryKey: ["import-job"] });
       queryClient.removeQueries({ queryKey: ["import-files"] });
-      await queryClient.invalidateQueries();
-      router.replace("/importar");
+      return queryClient.invalidateQueries();
     },
     onError: (e: Error) => {
       setConfirmingDelete(false);
       setActionError(e.message);
     },
   });
+
+  function wipeAll() {
+    wipe.mutate(undefined, {
+      onSuccess: () => {
+        setConfirmingDelete(false);
+        setDeleted(true);
+        router.replace("/importar");
+      },
+    });
+  }
 
   // Ao abrir a confirmação, o foco vai para o botão seguro; ao fechar, volta ao gatilho
   // (assim que ele deixar de estar desabilitado, p. ex. depois de apagar).
@@ -95,6 +102,18 @@ export function ImportScreen() {
       deleteTriggerRef.current.focus();
     }
   }, [confirmingDelete, wiping]);
+
+  // Ao navegar, o Next esconde esta tela e guarda o estado: na volta, os avisos já não valeriam.
+  useEffect(
+    () => () => {
+      setDeleted(false);
+      setConfirmingDelete(false);
+      setActionError(null);
+      setSelectionError(null);
+      restoreFocus.current = false;
+    },
+    [],
+  );
 
   function handleFiles(files: File[]) {
     setActionError(null);
@@ -157,7 +176,7 @@ export function ImportScreen() {
               Todas as notas importadas serão removidas. Esta ação não pode ser desfeita.
             </p>
             <div className="mt-3 flex gap-2">
-              <Button variant="danger" onClick={() => wipe.mutate()} disabled={wipe.isPending}>
+              <Button variant="danger" onClick={wipeAll} disabled={wipe.isPending}>
                 {wipe.isPending ? "Apagando…" : "Sim, apagar tudo"}
               </Button>
               <Button ref={cancelRef} variant="secondary" onClick={() => setConfirmingDelete(false)} disabled={wipe.isPending}>
