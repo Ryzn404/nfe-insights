@@ -10,6 +10,13 @@ export function formatCents(cents: number | bigint): string {
   return currency.format(`${negative ? "-" : ""}${decimal}` as unknown as number);
 }
 
+const count = new Intl.NumberFormat("pt-BR");
+
+/** 1900 -> "1.900". */
+export function formatCount(value: number): string {
+  return count.format(value);
+}
+
 /** Pontos-base inteiros -> "17,35%". */
 export function formatBasisPoints(bp: number): string {
   const negative = bp < 0;

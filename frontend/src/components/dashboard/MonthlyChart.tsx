@@ -1,7 +1,7 @@
 "use client";
 
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { formatCents, formatCompactCents, formatMonth } from "@/lib/format";
+import { formatCents, formatCompactCents, formatCount, formatMonth } from "@/lib/format";
 import type { DashboardResponse } from "@/lib/types";
 
 const BAR = "#0f766e"; // teal-700, mesma cor de ação do app
@@ -50,7 +50,7 @@ export function MonthlyChart({ data }: { data: DashboardResponse["monthly"] }) {
             <tr key={r.month}>
               <th scope="row">{r.label}</th>
               <td>{formatCents(r.totalCents)}</td>
-              <td>{r.invoiceCount}</td>
+              <td>{formatCount(r.invoiceCount)}</td>
             </tr>
           ))}
         </tbody>

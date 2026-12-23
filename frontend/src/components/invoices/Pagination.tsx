@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/Button";
+import { formatCount } from "@/lib/format";
 
 /** `page` é o índice zero-based, como na API. */
 export function Pagination({
@@ -29,7 +30,7 @@ export function Pagination({
   return (
     <nav aria-label="Paginação" className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm text-slate-700" aria-live="polite">
-        Página {page + 1} de {pages} · {new Intl.NumberFormat("pt-BR").format(totalElements)}{" "}
+        Página {formatCount(page + 1)} de {formatCount(pages)} · {formatCount(totalElements)}{" "}
         {totalElements === 1 ? "nota" : "notas"}
       </p>
       <div className="flex gap-2">
