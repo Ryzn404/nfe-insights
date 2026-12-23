@@ -18,8 +18,8 @@ export function InvoiceItemsTable({ items }: { items: InvoiceItem[] }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {items.map((item) => (
-            <tr key={item.itemNumber}>
+          {items.map((item, index) => (
+            <tr key={index}>
               <td className="px-4 py-3 tabular">{item.itemNumber}</td>
               <td className="px-4 py-3">
                 <span className="block font-medium text-slate-900">{item.description}</span>

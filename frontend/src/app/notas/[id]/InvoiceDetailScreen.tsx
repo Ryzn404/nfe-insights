@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { InvoiceItemsTable } from "@/components/invoices/InvoiceItemsTable";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -10,14 +10,18 @@ import { ApiError, apiGet } from "@/lib/api";
 import { formatAccessKey, formatCents, formatDocument, formatIsoDate } from "@/lib/format";
 import type { InvoiceDetail } from "@/lib/types";
 
-const backLink = (
-  <Link
-    href="/notas"
-    className="inline-block rounded text-sm font-medium text-teal-800 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
-  >
-    ← Voltar para as notas
-  </Link>
-);
+/** A lista passa a busca e a página dela no endereço da nota. */
+function BackLink() {
+  const query = useSearchParams().toString();
+  return (
+    <Link
+      href={query ? `/notas?${query}` : "/notas"}
+      className="inline-block rounded text-sm font-medium text-teal-800 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+    >
+      ← Voltar para as notas
+    </Link>
+  );
+}
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -41,7 +45,7 @@ export function InvoiceDetailScreen() {
   if (!valid || (query.error instanceof ApiError && query.error.status === 404)) {
     return (
       <div className="space-y-4">
-        {backLink}
+        <BackLink />
         <p role="alert" className="rounded-md border border-slate-200 bg-white p-4 text-sm">Nota não encontrada.</p>
       </div>
     );
@@ -49,7 +53,7 @@ export function InvoiceDetailScreen() {
   if (query.isError) {
     return (
       <div className="space-y-4">
-        {backLink}
+        <BackLink />
         <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           <p>{query.error.message}</p>
           <Button variant="secondary" className="mt-3" onClick={() => query.refetch()}>
@@ -63,7 +67,7 @@ export function InvoiceDetailScreen() {
   if (!inv) {
     return (
       <div className="space-y-4" aria-busy="true">
-        {backLink}
+        <BackLink />
         <p role="status" className="sr-only">Carregando nota…</p>
         <div className="h-48 animate-pulse rounded-lg bg-slate-200" />
         <div className="h-48 animate-pulse rounded-lg bg-slate-200" />
@@ -82,7 +86,7 @@ export function InvoiceDetailScreen() {
 
   return (
     <div className="space-y-6">
-      {backLink}
+      <BackLink />
       <div>
         <h1 className="text-2xl font-semibold">
           Nota {inv.number} <span className="font-normal text-slate-600">· série {inv.series}</span>
