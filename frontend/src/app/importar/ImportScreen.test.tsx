@@ -256,6 +256,65 @@ describe("ImportScreen: ao sair e voltar", () => {
     expect(replace).toHaveBeenCalledExactlyOnceWith("/importar?job=job-9");
   });
 
+  /** O Link cancela o clique e troca de tela só quando a outra fica pronta: até lá, esta continua visível. */
+  const withMenu = (mode: "visible" | "hidden") => (
+    <>
+      <a href="/outra" onClick={(e) => e.preventDefault()}>Outra tela</a>
+      <a href={window.location.pathname} onClick={(e) => e.preventDefault()}>Importar</a>
+      {screenIn(mode)}
+    </>
+  );
+  const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
+
+  it("quem clica em outra tela no instante em que o envio termina vai para ela", async () => {
+    let finish = () => {};
+    vi.mocked(uploadFiles).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve({ id: "job-9" } as ImportJob); }));
+    const { rerender, container } = render(withMenu("visible"));
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(["<nfe/>"], "nota.xml")] } });
+    await userEvent.click(screen.getByRole("link", { name: "Outra tela" }));
+    finish();
+    await settle();
+    expect(push).not.toHaveBeenCalled();
+    rerender(withMenu("hidden"));
+    rerender(withMenu("visible"));
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/importar?job=job-9");
+  });
+
+  it("quem desiste de sair antes de a outra tela abrir vê o progresso", async () => {
+    let finish = () => {};
+    vi.mocked(uploadFiles).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve({ id: "job-9" } as ImportJob); }));
+    const { container } = render(withMenu("visible"));
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(["<nfe/>"], "nota.xml")] } });
+    await userEvent.click(screen.getByRole("link", { name: "Outra tela" }));
+    finish();
+    await settle();
+    await userEvent.click(screen.getByRole("link", { name: "Importar" }));
+    expect(push).toHaveBeenCalledExactlyOnceWith("/importar?job=job-9");
+  });
+
+  it("quem clica em outra tela enquanto os dados são apagados vai para ela", async () => {
+    let finish = () => {};
+    vi.mocked(apiDelete).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    render(withMenu("visible"));
+    await userEvent.click(screen.getByRole("button", { name: "Apagar todos os dados" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sim, apagar tudo" }));
+    await userEvent.click(screen.getByRole("link", { name: "Outra tela" }));
+    finish();
+    await settle();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("quem clica em outra tela antes de saber da importação em andamento vai para ela", async () => {
+    let answer = () => {};
+    vi.mocked(apiGet).mockReturnValueOnce(new Promise((resolve) => { answer = () => resolve({ runningImportId: "job-7" }); }));
+    render(withMenu("visible"));
+    await userEvent.click(screen.getByRole("link", { name: "Outra tela" }));
+    answer();
+    await settle();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("quem saiu no meio de uma importação volta para ela pelo menu", async () => {
     search = "job=job-7";
     vi.mocked(apiGet).mockResolvedValue(runningJob);

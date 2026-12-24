@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DropZone } from "@/components/import/DropZone";
 import { ImportProgress } from "@/components/import/ImportProgress";
@@ -12,6 +12,7 @@ import { ErrorAlert } from "@/components/ui/ErrorAlert";
 import { ApiError, apiDelete, apiGet, apiPost, downloadFile } from "@/lib/api";
 import type { ImportFileResult, ImportJob, InvoicePage } from "@/lib/types";
 import { uploadFiles, validateSelection } from "@/lib/upload";
+import { useYieldingRouter } from "@/lib/useYieldingRouter";
 
 /** O identificador entra no caminho da API: com "../invoices", a tela consultaria outro endereço sem parar. */
 const JOB_ID = /^[\w-]+$/;
@@ -20,7 +21,7 @@ const isDone = (job?: ImportJob) => job?.status === "COMPLETED" || job?.status =
 const isMissing = (error: Error | null) => error instanceof ApiError && error.status === 404;
 
 export function ImportScreen() {
-  const router = useRouter();
+  const router = useYieldingRouter();
   const queryClient = useQueryClient();
   const jobParam = useSearchParams().get("job");
   const jobId = jobParam && JOB_ID.test(jobParam) ? jobParam : null;
