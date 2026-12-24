@@ -127,7 +127,8 @@ export function DashboardScreen() {
 
       <FilterBar options={options.data} />
 
-      <div aria-busy={updating} className={updating ? "opacity-70 transition-opacity" : "transition-opacity"}>
+      {/* Abaixo de 85%, os textos perdem o contraste mínimo, e um servidor lento pode demorar a responder. */}
+      <div aria-busy={updating} className={updating ? "opacity-85 transition-opacity" : "transition-opacity"}>
         {empty ? (
           <Card className="py-10 text-center">
             <p className="font-medium">Nenhuma nota encontrada para os filtros atuais.</p>

@@ -41,7 +41,7 @@ export function Tabs({ label, tabs }: { label: string; tabs: TabDef[] }) {
             onClick={() => setActive(t.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
             className={`rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 ${
-              active === t.id ? "bg-teal-700 text-white" : "text-slate-700 hover:bg-slate-100"
+              active === t.id ? "bg-teal-800 text-white" : "text-slate-700 hover:bg-slate-100"
             }`}
           >
             {t.label}
