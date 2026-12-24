@@ -108,7 +108,7 @@ export function InvoiceListScreen() {
           ))}
         </div>
       ) : (
-        <div aria-busy={updating} className={`space-y-4 ${updating ? "opacity-70" : ""}`}>
+        <div aria-busy={updating} className={`space-y-4 ${updating ? "opacity-85" : ""}`}>
           {runningImport && <RunningImportNotice id={runningImport} />}
           {list.isError && (
             <ErrorAlert onRetry={() => list.refetch()} retrying={list.isFetching}>
