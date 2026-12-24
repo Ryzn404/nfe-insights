@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { ApiError, apiGet } from "@/lib/api";
 import { InvoiceDetailScreen } from "./InvoiceDetailScreen";
 
 let search = "";
@@ -15,7 +16,7 @@ vi.mock("@/lib/api", async (orig) => {
 
 function ui() {
   return (
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })}>
       <InvoiceDetailScreen />
     </QueryClientProvider>
   );
@@ -33,5 +34,16 @@ describe("InvoiceDetailScreen", () => {
     render(ui());
     expect(screen.getByRole("link", { name: /Voltar para as notas/ })).toHaveAttribute("href", "/notas");
     expect(await screen.findByRole("alert")).toHaveTextContent("Nota não encontrada.");
+  });
+
+  it.each([
+    ["enquanto carrega", () => new Promise(() => {}), "status", "Carregando nota…"],
+    ["quando a nota não existe", () => Promise.reject(new ApiError(404, "")), "alert", "Nota não encontrada."],
+    ["quando o servidor não responde", () => Promise.reject(new ApiError(0, "Sem conexão.")), "alert", "Sem conexão."],
+  ])("tem título %s", async (_, answer, role, text) => {
+    vi.mocked(apiGet).mockImplementation(answer);
+    render(ui());
+    expect(await screen.findByRole(role)).toHaveTextContent(text);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Nota fiscal");
   });
 });
