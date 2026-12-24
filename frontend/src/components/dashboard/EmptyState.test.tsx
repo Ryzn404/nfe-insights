@@ -41,4 +41,20 @@ describe("EmptyState", () => {
     });
     expect(push).not.toHaveBeenCalled();
   });
+
+  it("quem clica em outra tela no instante em que o exemplo é criado vai para ela", async () => {
+    let finish = () => {};
+    vi.mocked(apiPost).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve({ id: "job-3" }); }));
+    render(
+      <>
+        <a href="/outra" onClick={(e) => e.preventDefault()}>Outra tela</a>
+        {screenIn("visible")}
+      </>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Carregar exemplo" }));
+    await userEvent.click(screen.getByRole("link", { name: "Outra tela" }));
+    finish();
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(push).not.toHaveBeenCalled();
+  });
 });

@@ -2,14 +2,14 @@
 
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { apiPost } from "@/lib/api";
 import type { ImportJob } from "@/lib/types";
+import { useYieldingRouter } from "@/lib/useYieldingRouter";
 
 export function EmptyState() {
-  const router = useRouter();
+  const router = useYieldingRouter();
   const sample = useMutation({
     mutationFn: () => apiPost<ImportJob>("/api/imports/sample"),
   });
