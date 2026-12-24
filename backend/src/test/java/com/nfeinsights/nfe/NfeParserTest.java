@@ -258,6 +258,14 @@ class NfeParserTest {
         }
     }
 
+    /** É o erro de um arquivo cortado no meio. */
+    @Test
+    void messageForAnUnclosedTagShowsItsNameInQuotes() {
+        assertInvalid(
+                "<NFe><infNFe></NFe>",
+                "O tipo de elemento \"infNFe\" deve ser encerrado pela tag final correspondente \"</infNFe>\".");
+    }
+
     /** O arquivo de exemplo com o primeiro campo de mesmo nome trocado. */
     private static String withField(String name, String value) {
         return fixtureText("nfeproc-lucro-real.xml")
