@@ -149,7 +149,9 @@ public class NfeParser {
                 throw new InvalidNfeException(
                         "XML recusado: elementos aninhados demais (mais de " + SecureXml.MAX_DEPTH + " níveis)", e);
             }
-            throw new InvalidNfeException("XML malformado (linha " + e.getLineNumber() + "): " + e.getMessage(), e);
+            // Para uma tag sem fim, o texto em português do Java vem sem a primeira aspa: elemento CNPJ" deve ser...
+            String reason = String.valueOf(e.getMessage()).replaceFirst("elemento ([^\"\\s]+)\"", "elemento \"$1\"");
+            throw new InvalidNfeException("XML malformado (linha " + e.getLineNumber() + "): " + reason, e);
         } catch (SAXException | IOException e) {
             throw new InvalidNfeException("XML malformado: " + e.getMessage(), e);
         } catch (ParserConfigurationException e) {
