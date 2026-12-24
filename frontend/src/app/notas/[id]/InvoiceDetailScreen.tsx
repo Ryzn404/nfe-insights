@@ -32,6 +32,17 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+/** Sem nota para mostrar, a tela ainda precisa de título: é por ele que o leitor de tela diz onde a pessoa está. */
+function WithoutInvoice({ children, busy }: { children: React.ReactNode; busy?: boolean }) {
+  return (
+    <div className="space-y-4" aria-busy={busy}>
+      <BackLink />
+      <h1 className="text-2xl font-semibold">Nota fiscal</h1>
+      {children}
+    </div>
+  );
+}
+
 export function InvoiceDetailScreen() {
   const { id } = useParams<{ id: string }>();
   const valid = /^\d+$/.test(id);
@@ -44,34 +55,31 @@ export function InvoiceDetailScreen() {
 
   if (!valid || (query.error instanceof ApiError && query.error.status === 404)) {
     return (
-      <div className="space-y-4">
-        <BackLink />
+      <WithoutInvoice>
         <p role="alert" className="rounded-md border border-slate-200 bg-white p-4 text-sm">Nota não encontrada.</p>
-      </div>
+      </WithoutInvoice>
     );
   }
   if (query.isError) {
     return (
-      <div className="space-y-4">
-        <BackLink />
+      <WithoutInvoice>
         <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           <p>{query.error.message}</p>
           <Button variant="secondary" className="mt-3" onClick={() => query.refetch()}>
             Tentar novamente
           </Button>
         </div>
-      </div>
+      </WithoutInvoice>
     );
   }
   const inv = query.data;
   if (!inv) {
     return (
-      <div className="space-y-4" aria-busy="true">
-        <BackLink />
+      <WithoutInvoice busy>
         <p role="status" className="sr-only">Carregando nota…</p>
         <div className="h-48 animate-pulse rounded-lg bg-slate-200" />
         <div className="h-48 animate-pulse rounded-lg bg-slate-200" />
-      </div>
+      </WithoutInvoice>
     );
   }
 
