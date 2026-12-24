@@ -1,6 +1,7 @@
 package com.nfeinsights.invoice;
 
 import com.nfeinsights.importing.ImportJobRepository;
+import com.nfeinsights.importing.ImportService;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -20,11 +21,17 @@ class InvoiceController {
     private final InvoiceQueries queries;
     private final InvoiceRepository invoices;
     private final ImportJobRepository imports;
+    private final ImportService importService;
 
-    InvoiceController(InvoiceQueries queries, InvoiceRepository invoices, ImportJobRepository imports) {
+    InvoiceController(
+            InvoiceQueries queries,
+            InvoiceRepository invoices,
+            ImportJobRepository imports,
+            ImportService importService) {
         this.queries = queries;
         this.invoices = invoices;
         this.imports = imports;
+        this.importService = importService;
     }
 
     @GetMapping
@@ -50,10 +57,9 @@ class InvoiceController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void deleteAll() {
         // Apagar tudo no meio de uma importação a deixaria sem registro.
-        if (imports.running().isPresent()) {
+        if (!importService.deleteWhileIdle(queries::deleteEverything)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Há uma importação em andamento. Aguarde ela terminar para apagar os dados.");
         }
-        queries.deleteEverything();
     }
 }
