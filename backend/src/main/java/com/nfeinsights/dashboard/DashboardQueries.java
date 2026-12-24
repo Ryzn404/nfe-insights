@@ -18,6 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Leituras analíticas do painel: SQL explícito sobre o filtro compartilhado. */
 @Repository
@@ -34,6 +36,8 @@ public class DashboardQueries {
         this.imports = imports;
     }
 
+    /** Todas as consultas veem o mesmo momento do banco: durante uma importação, o total bate com a soma dos meses. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public DashboardResponse dashboard(InvoiceFilter filter) {
         return new DashboardResponse(
                 // Antes dos números: se já não há importação rodando, eles estão completos.
