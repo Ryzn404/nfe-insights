@@ -75,9 +75,10 @@ public final class ZipImportSource implements ImportSource {
     }
 
     private static boolean isRegularFile(ZipEntry entry) {
-        String name = entry.getName();
+        // Compactadores antigos do Windows separam as pastas com a barra invertida, que o ZipEntry não reconhece.
+        String name = entry.getName().replace('\\', '/');
         String baseName = name.substring(name.lastIndexOf('/') + 1);
-        return !entry.isDirectory() && !name.startsWith("__MACOSX/") && !baseName.startsWith(".");
+        return !name.endsWith("/") && !name.startsWith("__MACOSX/") && !baseName.startsWith(".");
     }
 
     @Override

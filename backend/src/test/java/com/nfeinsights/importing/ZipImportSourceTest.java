@@ -43,6 +43,16 @@ class ZipImportSourceTest {
         }
     }
 
+    /** Compactadores antigos do Windows usam a barra invertida, e a pasta parecia um arquivo que não é .xml. */
+    @Test
+    void zipSkipsFoldersWrittenWithBackslash() throws IOException {
+        Path zip = zip(Map.of("notas\\", "", "notas\\a.xml", "<NFe/>", "notas\\.DS_Store", "lixo"));
+
+        try (ZipImportSource source = ZipImportSource.open(zip, "notas.zip", LIMIT, 10)) {
+            assertThat(names(source)).containsExactly("notas.zip/notas\\a.xml");
+        }
+    }
+
     @Test
     void readsEntryContent() throws IOException {
         Path zip = zip(Map.of("a.xml", "<NFe/>"));
