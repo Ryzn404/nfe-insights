@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.zip.ZipException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,6 +48,9 @@ public class ImportService {
     private final TaskExecutor executor;
     private final ImportProperties properties;
     private final Clock clock;
+
+    /** Criar uma importação e apagar tudo acontecem um de cada vez. Vale para uma instância só, como o app roda. */
+    private final ReentrantLock creationOrDeletion = new ReentrantLock();
 
     ImportService(
             ImportJobRepository jobs,
@@ -101,9 +105,32 @@ public class ImportService {
     }
 
     public ImportJob start(ImportOrigin origin, ImportSource source) {
-        ImportJob job = jobs.save(ImportJob.queued(origin, source.size(), clock.instant()));
+        ImportJob job;
+        creationOrDeletion.lock();
+        try {
+            job = jobs.save(ImportJob.queued(origin, source.size(), clock.instant()));
+        } finally {
+            creationOrDeletion.unlock();
+        }
         executor.execute(() -> processor.process(job.getId(), source));
         return job;
+    }
+
+    /**
+     * Executa {@code deletion} se não houver importação em andamento, e devolve se executou. Uma importação pedida
+     * nesse meio tempo espera: as notas dela sumiriam depois de o relatório as contar.
+     */
+    public boolean deleteWhileIdle(Runnable deletion) {
+        creationOrDeletion.lock();
+        try {
+            if (jobs.running().isPresent()) {
+                return false;
+            }
+            deletion.run();
+            return true;
+        } finally {
+            creationOrDeletion.unlock();
+        }
     }
 
     /** Um job que estava rodando quando o servidor parou nunca vai terminar: marca como falho na subida. */
