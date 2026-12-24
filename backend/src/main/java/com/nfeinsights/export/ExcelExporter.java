@@ -19,6 +19,9 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Gera a planilha Notas / Itens / Resumo com o mesmo filtro da lista. Dinheiro em centavos vira número só na célula. */
 @Component
@@ -42,19 +45,27 @@ public class ExcelExporter {
 
     private final JdbcClient jdbc;
     private final DashboardQueries dashboard;
+    private final TransactionTemplate sameMoment;
 
-    ExcelExporter(JdbcClient jdbc, DashboardQueries dashboard) {
+    ExcelExporter(JdbcClient jdbc, DashboardQueries dashboard, PlatformTransactionManager transactions) {
         this.jdbc = jdbc;
         this.dashboard = dashboard;
+        this.sameMoment = new TransactionTemplate(transactions);
+        sameMoment.setReadOnly(true);
+        sameMoment.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
     public void write(InvoiceFilter filter, OutputStream out) throws IOException {
         SXSSFWorkbook workbook = new SXSSFWorkbook(100);
         try {
             Styles styles = new Styles(workbook);
-            writeInvoices(workbook, styles, filter);
-            writeItems(workbook, styles, filter);
-            writeSummary(workbook, styles, filter);
+            // As três abas veem o mesmo momento do banco: durante uma importação, o Resumo bate com a aba Notas.
+            sameMoment.executeWithoutResult(transaction -> {
+                writeInvoices(workbook, styles, filter);
+                writeItems(workbook, styles, filter);
+                writeSummary(workbook, styles, filter);
+            });
+            // Fora da transação: quem baixa devagar não segura uma conexão do banco.
             workbook.write(out);
         } finally {
             workbook.close();
