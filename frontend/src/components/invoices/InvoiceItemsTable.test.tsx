@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { InvoiceItemsTable } from "./InvoiceItemsTable";
 import type { InvoiceItem } from "@/lib/types";
@@ -33,5 +34,11 @@ describe("InvoiceItemsTable", () => {
     expect(screen.getByText("Porca sextavada")).toBeInTheDocument();
     expect(warnings).not.toHaveBeenCalled();
     warnings.mockRestore();
+  });
+
+  it("o teclado chega à tabela, que rola de lado no celular", async () => {
+    render(<InvoiceItemsTable items={[]} />);
+    await userEvent.tab();
+    expect(screen.getByRole("region", { name: "Itens da nota" })).toHaveFocus();
   });
 });

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
+import { ScrollableTable } from "@/components/ui/ScrollableTable";
 import { Tabs } from "@/components/ui/Tabs";
 import { formatCount } from "@/lib/format";
 import type { ImportFileResult, ImportJob, ImportOutcome } from "@/lib/types";
@@ -17,7 +18,7 @@ const outcomeLabel: Record<ImportOutcome, { text: string; tone: BadgeTone }> = {
 
 function FilesTable({ rows }: { rows: ImportFileResult[] }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+    <ScrollableTable label="Arquivos da importação">
       <table className="w-full min-w-[32rem] text-left text-sm">
         <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
           <tr>
@@ -59,7 +60,7 @@ function FilesTable({ rows }: { rows: ImportFileResult[] }) {
           })}
         </tbody>
       </table>
-    </div>
+    </ScrollableTable>
   );
 }
 

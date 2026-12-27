@@ -36,6 +36,12 @@ describe("ImportReport", () => {
     expect(within(rows[1]).getByText("ruim.xml")).toBeInTheDocument();
     expect(within(rows[1]).getByText("XML malformado")).toBeInTheDocument();
   });
+  it("o teclado chega à lista, que rola de lado no celular", async () => {
+    render(<ImportReport job={job} files={files} />);
+    await userEvent.click(screen.getByRole("tab", { name: /Inválidas/ }));
+    await userEvent.tab();
+    expect(screen.getByRole("region", { name: "Arquivos da importação" })).toHaveFocus();
+  });
   it("a seta direita muda a aba e move o foco", async () => {
     render(<ImportReport job={job} files={files} />);
     const first = screen.getByRole("tab", { name: /Todas/ });

@@ -1,9 +1,10 @@
+import { ScrollableTable } from "@/components/ui/ScrollableTable";
 import { formatCents, formatDecimal } from "@/lib/format";
 import type { InvoiceItem } from "@/lib/types";
 
 export function InvoiceItemsTable({ items }: { items: InvoiceItem[] }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+    <ScrollableTable label="Itens da nota">
       <table className="w-full min-w-[48rem] text-left text-sm">
         <caption className="sr-only">Itens da nota</caption>
         <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
@@ -34,6 +35,6 @@ export function InvoiceItemsTable({ items }: { items: InvoiceItem[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollableTable>
   );
 }
