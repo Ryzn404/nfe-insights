@@ -7,6 +7,9 @@ import java.util.Map;
 /**
  * Empresas e produtos fictícios dos dados de exemplo. Nomes inventados; CNPJs com dígitos verificadores válidos
  * calculados a partir de raízes escolhidas ao acaso, sem relação com empresas reais.
+ *
+ * <p>Dois fornecedores têm letras no CNPJ, um de cada caso que a Receita prevê: a InfoTech é uma empresa nova, com o
+ * número do exemplo oficial, e a Ferramentas Pro é antiga, mas vende por uma filial aberta depois da mudança.
  */
 final class SampleCatalog {
 
@@ -35,6 +38,10 @@ final class SampleCatalog {
 
         int ufCode() {
             return UF_CODES.get(uf);
+        }
+
+        boolean hasLettersInCnpj() {
+            return cnpj.chars().anyMatch(Character::isLetter);
         }
     }
 
@@ -169,7 +176,7 @@ final class SampleCatalog {
                     product("PC-CAN50", "Caneta esferográfica azul (cx 50)", "96081000", "CX", 4290, 2, 0),
                     product("PC-PAS50", "Pasta suspensa (cx 50)", "48203000", "CX", 6990, 2, 0)),
             supplier(
-                    "36920481",
+                    "12ABC34501DE",
                     "InfoTech Distribuidora de Informática Ltda",
                     "ES",
                     "Vitória",
@@ -269,7 +276,7 @@ final class SampleCatalog {
                     product("LC-CAB25", "Cabo flexível 2,5mm (rolo 100m)", "85444900", "RL", 28900, 4, 0),
                     product("LC-PERF2", "Perfil de alumínio para fita LED 2m", "76042910", "UN", 3490, 30, 0)),
             supplier(
-                    "30957284",
+                    "309572840B7K",
                     "Ferramentas Pro Abrasivos Ltda",
                     "SC",
                     "Blumenau",
@@ -282,12 +289,14 @@ final class SampleCatalog {
                     product("FP-BRO8", "Broca para madeira 8mm", "82075011", "UN", 1890, 20, 0),
                     product("FP-DS250", "Disco de serra 250mm 60 dentes", "82023100", "UN", 18900, 4, 0)));
 
-    private static Company company(String root, String name, String uf, String city, int cityCode) {
-        return new Company(Cnpj.withCheckDigits(root + "0001"), name, uf, city, cityCode);
+    /** {@code base} é a raiz do CNPJ, que quer dizer a matriz (ordem 0001), ou a raiz com a ordem da filial. */
+    private static Company company(String base, String name, String uf, String city, int cityCode) {
+        String base12 = base.length() == 8 ? base + "0001" : base;
+        return new Company(Cnpj.withCheckDigits(base12), name, uf, city, cityCode);
     }
 
     private static Supplier supplier(
-            String root,
+            String base,
             String name,
             String uf,
             String city,
@@ -298,7 +307,7 @@ final class SampleCatalog {
             int weight,
             Product... products) {
         return new Supplier(
-                company(root, name, uf, city, cityCode),
+                company(base, name, uf, city, cityCode),
                 regime,
                 industry,
                 reportsApproximateTaxes,

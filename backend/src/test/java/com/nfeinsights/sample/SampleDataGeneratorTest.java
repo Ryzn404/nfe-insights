@@ -56,6 +56,33 @@ class SampleDataGeneratorTest {
                 .isGreaterThanOrEqualTo(8);
     }
 
+    /** Uma empresa nova, com o CNPJ do exemplo da Receita, e uma filial nova de empresa antiga. */
+    @Test
+    void suppliersWithLettersInTheCnpjOnlyIssueAfterTheyExist() {
+        List<SampleNfe> notes = generator.generate(42, 300, END);
+        List<SampleNfe> withLetters = notes.stream()
+                .filter(note -> note.issuer().cnpj().matches(".*[A-Z].*"))
+                .toList();
+
+        assertThat(withLetters)
+                .extracting(note -> note.issuer().cnpj())
+                .containsOnly("12ABC34501DE35", "309572840B7K55")
+                .contains("12ABC34501DE35", "309572840B7K55");
+        assertThat(withLetters)
+                .allSatisfy(note -> assertThat(note.issuedAt().toLocalDate())
+                        .as("os primeiros CNPJs com letras são de julho de 2026")
+                        .isAfterOrEqualTo(LocalDate.of(2026, 8, 1)));
+        assertThat(notes.stream().map(note -> note.issuer().cnpj()).distinct()).hasSize(16);
+    }
+
+    @Test
+    void periodBeforeLettersExistedStaysInsideItsDates() {
+        LocalDate end = LocalDate.of(2026, 3, 31);
+
+        assertThat(generator.generate(42, 300, end))
+                .allSatisfy(note -> assertThat(note.issuedAt().toLocalDate()).isBetween(LocalDate.of(2025, 4, 1), end));
+    }
+
     @Test
     void everyGeneratedXmlParsesBackWithSameTotals() {
         for (SampleNfe note : generator.generate(42, 300, END)) {

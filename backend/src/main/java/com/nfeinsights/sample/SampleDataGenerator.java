@@ -12,6 +12,7 @@ import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -33,6 +34,9 @@ public class SampleDataGenerator {
     private static final int INTERSTATE_ICMS = 1200;
     private static final int ST_MVA = 4000;
     private static final DateTimeFormatter KEY_YEAR_MONTH = DateTimeFormatter.ofPattern("yyMM");
+
+    /** Os primeiros CNPJs com letras são de julho de 2026; quem tem um começa a vender no mês seguinte. */
+    private static final LocalDate FIRST_SALE_WITH_LETTERS = LocalDate.of(2026, 8, 1);
 
     public List<SampleNfe> generate(long seed, int count, LocalDate endDate) {
         return generate(seed, count, endDate, 1);
@@ -56,11 +60,11 @@ public class SampleDataGenerator {
             int lastDay = month.equals(lastMonth) ? Math.max(1, endDate.getDayOfMonth() - 1) : month.lengthOfMonth();
             LocalDate day = month.atDay(1 + random.nextInt(lastDay));
             LocalTime time = LocalTime.of(7 + random.nextInt(12), random.nextInt(60), random.nextInt(60));
-            drafts.add(new Draft(
-                    OffsetDateTime.of(day, time, BRASILIA),
-                    monthIndex,
-                    weightedIndex(random, supplierWeights),
-                    random.nextLong()));
+            int supplierIndex = weightedIndex(random, supplierWeights);
+            if (suppliers.get(supplierIndex).company().hasLettersInCnpj()) {
+                day = afterLettersExist(day, endDate);
+            }
+            drafts.add(new Draft(OffsetDateTime.of(day, time, BRASILIA), monthIndex, supplierIndex, random.nextLong()));
         }
         drafts.sort(Comparator.comparing(Draft::issuedAt));
 
@@ -69,6 +73,18 @@ public class SampleDataGenerator {
             notes.add(build(draft, nextNumber[draft.supplierIndex()]++, series));
         }
         return List.copyOf(notes);
+    }
+
+    /**
+     * Uma nota sorteada para antes de existir CNPJ com letras vai para depois, com os mesmos itens e valores. Se o
+     * período pedido termina antes disso, ela fica onde está.
+     */
+    private static LocalDate afterLettersExist(LocalDate day, LocalDate endDate) {
+        long days = ChronoUnit.DAYS.between(FIRST_SALE_WITH_LETTERS, endDate);
+        if (days <= 0 || !day.isBefore(FIRST_SALE_WITH_LETTERS)) {
+            return day;
+        }
+        return FIRST_SALE_WITH_LETTERS.plusDays(Math.floorMod(day.toEpochDay(), days));
     }
 
     private SampleNfe build(Draft draft, int number, int series) {
