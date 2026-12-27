@@ -1,5 +1,6 @@
 package com.nfeinsights.sample;
 
+import com.nfeinsights.nfe.Cnpj;
 import java.util.List;
 import java.util.Map;
 

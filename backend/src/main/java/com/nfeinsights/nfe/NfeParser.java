@@ -38,7 +38,6 @@ public class NfeParser {
     private static final int MAX_PRODUCT_CODE = 100;
     private static final int MAX_UNIT = 20;
 
-    private static final Pattern CNPJ = Pattern.compile("\\d{14}");
     private static final Pattern CPF = Pattern.compile("\\d{11}");
     private static final Pattern UF = Pattern.compile("[A-Z]{2}");
     private static final Pattern INTEGER = Pattern.compile("\\d{1,9}");
@@ -233,11 +232,15 @@ public class NfeParser {
                 address == null || address.optionalText("UF") == null ? null : uf(address));
     }
 
-    /** CNPJ ou CPF, só dígitos como manda o layout, ou nulo se a nota não traz nenhum dos dois. */
+    /** CNPJ ou CPF, sem pontuação como manda o layout, ou nulo se a nota não traz nenhum dos dois. */
     private static String document(XmlNode party) {
         String cnpj = party.optionalText("CNPJ");
         if (cnpj != null) {
-            return matching(CNPJ, cnpj, "CNPJ inválido em " + party.path());
+            String problem = Cnpj.problem(cnpj);
+            if (problem != null) {
+                throw new InvalidNfeException("CNPJ inválido em " + party.path() + ": " + cnpj + " (" + problem + ")");
+            }
+            return cnpj;
         }
         String cpf = party.optionalText("CPF");
         return cpf == null ? null : matching(CPF, cpf, "CPF inválido em " + party.path());

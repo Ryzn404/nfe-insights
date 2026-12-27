@@ -3,6 +3,7 @@ package com.nfeinsights.sample;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nfeinsights.nfe.AccessKey;
+import com.nfeinsights.nfe.Cnpj;
 import com.nfeinsights.nfe.NfeParser;
 import com.nfeinsights.nfe.ParsedInvoice;
 import com.nfeinsights.nfe.ParsedItem;

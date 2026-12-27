@@ -231,6 +231,36 @@ class NfeParserTest {
     }
 
     @Test
+    void acceptsCnpjWithLettersInTheIssuerTheRecipientOrBoth() {
+        String original = fixtureText("nfeproc-lucro-real.xml");
+        String issuer = original.replace(LUCRO_REAL_KEY, "35260312ABC34501DE35550010000001231123456782")
+                .replace("<CNPJ>34765120000100", "<CNPJ>12ABC34501DE35");
+        String recipient = original.replace("<CNPJ>58290133000120", "<CNPJ>309572840B7K55");
+        String both = issuer.replace("<CNPJ>58290133000120", "<CNPJ>309572840B7K55");
+
+        assertThat(parser.parse(stream(issuer)).accessKey()).isEqualTo("35260312ABC34501DE35550010000001231123456782");
+        assertThat(parser.parse(stream(issuer)).issuer().document()).isEqualTo("12ABC34501DE35");
+        assertThat(parser.parse(stream(recipient)).recipient().document()).isEqualTo("309572840B7K55");
+        assertThat(parser.parse(stream(both)).issuer().document()).isEqualTo("12ABC34501DE35");
+        assertThat(parser.parse(stream(both)).recipient().document()).isEqualTo("309572840B7K55");
+    }
+
+    /** A SEFAZ também recusa: a regra de validação confere o dígito de todo CNPJ, com letras ou não. */
+    @Test
+    void explainsWhatIsWrongWithTheCnpj() {
+        String layout = " (são 12 números ou letras maiúsculas e mais 2 dígitos)";
+        assertInvalid(withField("CNPJ", "12abc34501de35"), "CNPJ inválido em emit: 12abc34501de35" + layout);
+        assertInvalid(withField("CNPJ", "12ABC34501DE3A"), "CNPJ inválido em emit: 12ABC34501DE3A" + layout);
+        assertInvalid(
+                withField("CNPJ", "12ABC34501DE36"),
+                "CNPJ inválido em emit: 12ABC34501DE36 (dígito verificador não confere: esperado 35)");
+        assertInvalid(
+                fixtureText("nfeproc-lucro-real.xml").replace("58290133000120", "58290133000121"),
+                "CNPJ inválido em dest: 58290133000121 (dígito verificador não confere: esperado 20)");
+        assertInvalid(withField("CNPJ", "00000000000000"), "CNPJ inválido em emit: 00000000000000 (só tem zeros)");
+    }
+
+    @Test
     void namesTheFieldThatIsTooLong() {
         assertInvalid(
                 withField("xNome", "N".repeat(300)), "Texto longo demais em emit/xNome: 300 caracteres (máximo 255)");

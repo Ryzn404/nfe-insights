@@ -41,14 +41,37 @@ class AccessKeyTest {
     void rejectsWrongLength() {
         assertThatThrownBy(() -> AccessKey.parse("123"))
                 .isInstanceOf(InvalidNfeException.class)
-                .hasMessageContaining("44 dígitos");
+                .hasMessage("Chave de acesso deve ter 44 posições: 123");
+    }
+
+    /** Dígitos calculados à parte com a rotina do Anexo II da Nota Técnica Conjunta 2025.001. */
+    @Test
+    void lettersOfTheCnpjCountInTheCheckDigit() {
+        for (String key : new String[] {
+            "35261212ABC34501DE35550010000001231123456781",
+            "35260312ABC34501DE35550010000001231123456782",
+            "352603ZZZZZZZZZZZZ62550010000001231123456784"
+        }) {
+            assertThat(AccessKey.parse("NFe" + key).value()).isEqualTo(key);
+            assertThat(AccessKey.parse(key).model()).isEqualTo("55");
+        }
+        assertThatThrownBy(() -> AccessKey.parse("35261212ABC34501DE35550010000001231123456782"))
+                .hasMessage("Chave de acesso inválida: dígito verificador não confere (esperado 1)");
     }
 
     @Test
-    void rejectsNonDigits() {
-        assertThatThrownBy(() -> AccessKey.parse(BODY.substring(0, 42) + "AB"))
-                .isInstanceOf(InvalidNfeException.class)
-                .hasMessageContaining("44 dígitos");
+    void rejectsLettersOutsideTheCnpjAndLowercase() {
+        for (String key : new String[] {
+            BODY.substring(0, 42) + "AB", // no fim
+            "A5261212ABC34501DE35550010000001231123456781", // na UF
+            "35261212ABC34501DEA5550010000001231123456781", // no dígito do CNPJ
+            "35261212abc34501de35550010000001231123456781"
+        }) {
+            assertThatThrownBy(() -> AccessKey.parse(key))
+                    .isInstanceOf(InvalidNfeException.class)
+                    .hasMessage("Chave de acesso inválida: só o CNPJ (posições 7 a 18) aceita letras,"
+                            + " sempre maiúsculas: " + key);
+        }
     }
 
     @Test

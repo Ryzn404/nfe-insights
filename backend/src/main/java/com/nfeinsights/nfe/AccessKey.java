@@ -3,13 +3,17 @@ package com.nfeinsights.nfe;
 import java.util.regex.Pattern;
 
 /**
- * Chave de acesso da NF-e: 44 dígitos, sendo o último o dígito verificador (módulo 11).
+ * Chave de acesso da NF-e: 44 posições, sendo a última o dígito verificador ({@link CheckDigit}).
  *
- * <p>Composição: cUF(2) AAMM(4) CNPJ(14) modelo(2) série(3) número(9) tpEmis(1) cNF(8) DV(1).
+ * <p>Composição: cUF(2) AAMM(4) CNPJ(14) modelo(2) série(3) número(9) tpEmis(1) cNF(8) DV(1). Só o CNPJ pode ter
+ * letras, e não nos dígitos verificadores dele.
  */
 public final class AccessKey {
 
-    private static final Pattern FORTY_FOUR_DIGITS = Pattern.compile("\\d{44}");
+    private static final int LENGTH = 44;
+
+    /** Expressão da Nota Técnica Conjunta 2025.001 (item 5). */
+    private static final Pattern LAYOUT = Pattern.compile("[0-9]{6}[A-Z0-9]{12}[0-9]{26}");
 
     private final String value;
 
@@ -19,31 +23,27 @@ public final class AccessKey {
 
     /** Aceita a chave pura ou com o prefixo "NFe" usado no atributo {@code Id} de {@code infNFe}. */
     public static AccessKey parse(String raw) {
-        String digits = raw == null ? "" : raw.strip();
-        if (digits.startsWith("NFe")) {
-            digits = digits.substring(3);
+        String key = raw == null ? "" : raw.strip();
+        if (key.startsWith("NFe")) {
+            key = key.substring(3);
         }
-        if (!FORTY_FOUR_DIGITS.matcher(digits).matches()) {
-            throw new InvalidNfeException("Chave de acesso deve ter 44 dígitos: " + raw);
+        if (key.length() != LENGTH) {
+            throw new InvalidNfeException("Chave de acesso deve ter 44 posições: " + raw);
         }
-        int expected = checkDigit(digits.substring(0, 43));
-        if (digits.charAt(43) - '0' != expected) {
+        if (!LAYOUT.matcher(key).matches()) {
+            throw new InvalidNfeException(
+                    "Chave de acesso inválida: só o CNPJ (posições 7 a 18) aceita letras, sempre maiúsculas: " + key);
+        }
+        int expected = checkDigit(key.substring(0, 43));
+        if (key.charAt(43) - '0' != expected) {
             throw new InvalidNfeException(
                     "Chave de acesso inválida: dígito verificador não confere (esperado " + expected + ")");
         }
-        return new AccessKey(digits);
+        return new AccessKey(key);
     }
 
-    /** Pesos de 2 a 9, da direita para a esquerda; resto 0 ou 1 resulta em DV 0. */
-    public static int checkDigit(String first43Digits) {
-        int sum = 0;
-        int weight = 2;
-        for (int i = first43Digits.length() - 1; i >= 0; i--) {
-            sum += (first43Digits.charAt(i) - '0') * weight;
-            weight = weight == 9 ? 2 : weight + 1;
-        }
-        int remainder = sum % 11;
-        return remainder < 2 ? 0 : 11 - remainder;
+    public static int checkDigit(String first43) {
+        return CheckDigit.of(first43);
     }
 
     public String value() {
