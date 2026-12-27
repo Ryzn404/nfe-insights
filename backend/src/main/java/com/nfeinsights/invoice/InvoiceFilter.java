@@ -1,5 +1,6 @@
 package com.nfeinsights.invoice;
 
+import com.nfeinsights.nfe.Cnpj;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -16,11 +17,14 @@ public record InvoiceFilter(LocalDate from, LocalDate to, String issuerDocument,
 
     public static final InvoiceFilter NONE = new InvoiceFilter(null, null, null, null, null);
 
-    /** Dígitos com a pontuação que a tela usa: "11.222.333/0001-81" ou a chave em grupos de 4. */
-    private static final Pattern FORMATTED_DIGITS = Pattern.compile("[\\d\\s./-]+");
+    /** CNPJ ou chave, com ou sem a pontuação que a tela usa: "12.ABC.345/01DE-35" ou a chave em grupos de 4. */
+    private static final Pattern CODE = Pattern.compile("[0-9A-Za-z\\s./-]+");
 
-    /** Menor trecho formatado que vale a pena comparar só pelos dígitos: a raiz do CNPJ. */
-    private static final int MIN_FORMATTED_DIGITS = 8;
+    /** Tamanho da raiz do CNPJ. Um trecho menor só vale se não der para confundir com outra coisa. */
+    private static final int CNPJ_ROOT = 8;
+
+    /** Menor trecho que mistura letras e números, como "12AB". */
+    private static final int MIN_MIXED = 4;
 
     private static final String ACCENTED = "áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ";
     private static final String PLAIN = "aaaaaeeeeiiiiooooouuuucnaaaaaeeeeiiiiooooouuuucn";
@@ -39,7 +43,7 @@ public record InvoiceFilter(LocalDate from, LocalDate to, String issuerDocument,
         }
         if (hasText(issuerDocument)) {
             conditions.add(alias + ".issuer_document = :issuer");
-            params.put("issuer", issuerDocument.replaceAll("\\D", ""));
+            params.put("issuer", document(issuerDocument));
         }
         String state = printable(uf, "");
         if (!state.isEmpty()) {
@@ -49,22 +53,17 @@ public record InvoiceFilter(LocalDate from, LocalDate to, String issuerDocument,
         String text = printable(query, " ");
         if (!text.isEmpty()) {
             String escaped = escapeLike(text.toLowerCase(Locale.ROOT));
-            params.put("qLike", "%" + escaped + "%");
             params.put("qText", "%" + withoutAccents(escaped).replace(' ', '%') + "%");
-            StringBuilder search = new StringBuilder("(")
-                    .append(searchable(alias + ".issuer_name"))
-                    .append(" OR " + alias + ".issuer_document LIKE :qLike ESCAPE '\\'")
-                    .append(" OR " + alias + ".access_key LIKE :qLike ESCAPE '\\'");
+            StringBuilder search = new StringBuilder("(").append(searchable(alias + ".issuer_name"));
             Integer number = exactNumber(text);
             if (number != null) {
                 search.append(" OR " + alias + ".invoice_number = :qNumber");
                 params.put("qNumber", number);
             }
-            String digits = formattedDigits(text);
-            if (digits != null) {
-                search.append(
-                        " OR " + alias + ".issuer_document LIKE :qDigits OR " + alias + ".access_key LIKE :qDigits");
-                params.put("qDigits", "%" + digits + "%");
+            String code = codeFragment(text);
+            if (code != null) {
+                search.append(" OR " + alias + ".issuer_document LIKE :qCode OR " + alias + ".access_key LIKE :qCode");
+                params.put("qCode", "%" + code + "%");
             }
             search.append(" OR EXISTS (SELECT 1 FROM invoice_item qi WHERE qi.invoice_id = " + alias + ".id" + " AND "
                     + searchable("qi.description") + ")");
@@ -110,13 +109,30 @@ public record InvoiceFilter(LocalDate from, LocalDate to, String issuerDocument,
         return Integer.valueOf(text);
     }
 
-    /** Um texto curto como "1/2" fica de fora: a chave tem 44 dígitos e "12" casaria com quase todas as notas. */
-    private static String formattedDigits(String text) {
-        if (!FORMATTED_DIGITS.matcher(text).matches()) {
+    /** O documento como está no banco: sem pontuação e, se for um CNPJ com letras, em maiúsculas. */
+    private static String document(String typed) {
+        String code = typed.replaceAll("[^0-9A-Za-z]", "").toUpperCase(Locale.ROOT);
+        return Cnpj.hasLayout(code) ? code : typed.replaceAll("\\D", "");
+    }
+
+    /**
+     * O trecho de CNPJ ou de chave que o texto pode ser, como está no banco, ou nulo. Texto curto fica de fora: o "12" de
+     * "1/2" casaria com quase toda chave, e "de" ou "luz", com as letras de um CNPJ qualquer.
+     */
+    private static String codeFragment(String text) {
+        if (!CODE.matcher(text).matches()) {
             return null;
         }
-        String digits = text.replaceAll("\\D", "");
-        return digits.length() < MIN_FORMATTED_DIGITS || digits.equals(text) ? null : digits;
+        String code = text.replaceAll("[\\s./-]", "").toUpperCase(Locale.ROOT);
+        boolean hasDigits = code.matches(".*\\d.*");
+        boolean hasLetters = code.matches(".*[A-Z].*");
+        int shortest = CNPJ_ROOT;
+        if (hasDigits && hasLetters) {
+            shortest = MIN_MIXED;
+        } else if (hasDigits && code.equals(text)) {
+            shortest = 1;
+        }
+        return code.length() < shortest ? null : code;
     }
 
     private static boolean hasText(String value) {

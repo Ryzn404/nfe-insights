@@ -205,6 +205,53 @@ class InvoiceControllerTest extends IntegrationTest {
     }
 
     @Test
+    void searchMatchesCnpjWithLettersHoweverItIsTyped() throws Exception {
+        String key = "35261212ABC34501DE35550010000001231123456781";
+        TestInvoices.invoice()
+                .accessKey(key)
+                .issuer("12ABC34501DE35", "Empresa Nova", "SP")
+                .item("A", "11111111", "5102", 1000)
+                .save(invoices);
+        TestInvoices.invoice()
+                .issuer("99888777000166", "Outro", "SP")
+                .item("B", "11111111", "5102", 1000)
+                .save(invoices);
+
+        for (String query : new String[] {
+            "12.ABC.345/01DE-35",
+            "12ABC34501DE35",
+            "12abc34501de35",
+            "12.abc.345",
+            "abc345",
+            key,
+            "3526 1212 ABC3 4501 DE35 5500 1000 0001 2311 2345 6781"
+        }) {
+            mockMvc.perform(get("/api/invoices").param("q", query))
+                    .andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.content[0].issuerDocument").value("12ABC34501DE35"));
+        }
+    }
+
+    /** As letras do CNPJ são sorteadas: um que contenha LUZ ou DE não tem nada a ver com a busca por essas palavras. */
+    @Test
+    void commonWordsDoNotMatchTheLettersOfACnpj() throws Exception {
+        TestInvoices.invoice()
+                .issuer("LUZSADE00A1B55", "Empresa Nova", "SP")
+                .item("Papel", "48025610", "5102", 1000)
+                .save(invoices);
+        TestInvoices.invoice()
+                .issuer("99888777000166", "Outro", "SP")
+                .item("Luz de mesa S/A", "94052000", "5102", 1000)
+                .save(invoices);
+
+        for (String query : new String[] {"luz", "LUZ", "de", "s/a"}) {
+            mockMvc.perform(get("/api/invoices").param("q", query))
+                    .andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.content[0].issuerName").value("Outro"));
+        }
+    }
+
+    @Test
     void searchIgnoresAccentsAndExtraSpaces() throws Exception {
         TestInvoices.invoice()
                 .issuer("11222333000181", "ILUMINAÇÃO São João Ltda", "SP")
