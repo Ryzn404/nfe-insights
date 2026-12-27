@@ -29,7 +29,7 @@ Contador e dono de pequena empresa recebem centenas de XMLs de NF-e de compra po
 - **Painel**: total comprado, número de notas e de fornecedores, impostos e carga tributária, gasto por mês, maiores fornecedores, produtos e NCMs, composição dos impostos e distribuição por CFOP. Filtros por período, fornecedor e UF ficam na URL, então dá para compartilhar o link.
 - **Notas**: busca por emitente, CNPJ, chave, número ou descrição de item, sem depender de acento, e detalhe com todos os itens.
 - **Exportação para Excel**: abas Resumo, Notas e Itens, respeitando os filtros do painel.
-- **Dados de exemplo**: um botão gera 300 NF-e fictícias e coerentes (16 fornecedores em 10 UFs, Simples Nacional, Lucro Presumido e Lucro Real, ICMS-ST com MVA, IPI só na indústria). Há também um ZIP de demonstração com notas repetidas e inválidas para ver o relatório funcionando.
+- **Dados de exemplo**: um botão gera 300 NF-e fictícias e coerentes (16 fornecedores em 10 UFs, dois deles com letras no CNPJ, Simples Nacional, Lucro Presumido e Lucro Real, ICMS-ST com MVA, IPI só na indústria). Há também um ZIP de demonstração com notas repetidas e inválidas para ver o relatório funcionando.
 
 ## Como rodar
 
@@ -77,7 +77,8 @@ Um upload vira um *job*: os arquivos vão para uma pasta temporária, a API resp
 ## Decisões e trade-offs
 
 - **Dinheiro em centavos (`long`), percentuais em pontos-base.** Nada de `double` em valor monetário. Quantidade e valor unitário ficam em `BigDecimal` com as casas do layout (4 e 10) e chegam ao frontend como texto, para não perder precisão no caminho.
-- **A chave de acesso identifica a nota.** São 44 dígitos com DV módulo 11 validado. A coluna é única no banco, então duplicata é recusada até entre duas importações rodando ao mesmo tempo: a violação de unicidade vira "duplicada" no relatório, não erro.
+- **A chave de acesso identifica a nota.** São 44 posições com DV módulo 11 validado. A coluna é única no banco, então duplicata é recusada até entre duas importações rodando ao mesmo tempo: a violação de unicidade vira "duplicada" no relatório, não erro.
+- **CNPJ com letras.** Desde julho de 2026 os CNPJs novos podem ter letras ([IN RFB 2.229/2024, explicada pela Receita](https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/perguntas-e-respostas/cnpj/cnpj-alfanumerico.pdf)), e a chave de acesso leva o CNPJ dentro. O dígito verificador das duas é calculado no mesmo lugar: cada caractere vale o código ASCII menos 48, com o módulo 11 de sempre, então nada muda para quem só tem números. As regras são as da [Nota Técnica Conjunta 2025.001](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=5ZkvIZt10mQ=) e do [manual de cálculo da Receita](https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/documentos-tecnicos/cnpj/manual-dv-cnpj.pdf), e o exemplo do manual está nos testes. O dígito do CNPJ é conferido em toda nota, como a SEFAZ faz. A busca aceita o CNPJ com ou sem pontuação, mas não compara palavras comuns com as letras dele, para "luz" não trazer as notas de um fornecedor qualquer.
 - **Apagar tudo e importar, um de cada vez.** Com uma importação em andamento, apagar é recusado; uma importação pedida enquanto os dados são apagados espera, para as notas dela não sumirem depois de o relatório as contar. É uma trava em memória, suficiente para uma instância do servidor.
 - **Uma transação por arquivo.** Um XML quebrado não derruba os outros 1999: qualquer falha ao ler ou gravar um arquivo vira uma linha "inválida" no relatório, e o lote continua. Os contadores do job sobem com `UPDATE ... SET x = x + 1`, sem ler e regravar a entidade.
 - **Parser DOM endurecido em vez de JAXB.** Uma NF-e de compra tem poucos KB, e o DOM deixa o mapeamento campo a campo explícito, com mensagens como "Campo obrigatório ausente: emit/xNome". DOCTYPE é recusado (proteção contra XXE), a profundidade é limitada a 100 níveis e cada arquivo tem limite de 5 MB. Os números são conferidos contra o layout antes de virar `BigDecimal`, porque um `1E+100000000` cabe em 12 bytes e prenderia a CPU.
@@ -105,7 +106,6 @@ O repositório não está publicado em nenhum serviço. A API não tem login, en
 ## Próximos passos
 
 - **IBS e CBS da reforma tributária.** A LC 214/2025 trouxe grupos novos ao layout da NF-e a partir de 2026. Hoje eles são ignorados; o próximo passo é extraí-los e mostrar a transição no painel.
-- **CNPJ alfanumérico.** Os CNPJs novos têm letras desde julho de 2026 (IN RFB 2.229/2024), e a chave de acesso muda junto. A validação atual aceita só dígitos, então as notas dessas empresas aparecem como inválidas no relatório.
 - **Progresso por SSE**, no lugar do polling, quando houver mais de uma pessoa acompanhando o mesmo job.
 - Login e separação por empresa, para atender um escritório de contabilidade com vários clientes.
 
