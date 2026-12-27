@@ -33,8 +33,10 @@ describe("datas", () => {
 
 describe("máscaras", () => {
   it("CNPJ", () => expect(formatDocument("12345678000190")).toBe("12.345.678/0001-90"));
+  it("CNPJ com letras", () => expect(formatDocument("12ABC34501DE35")).toBe("12.ABC.345/01DE-35"));
   it("CPF", () => expect(formatDocument("12345678901")).toBe("123.456.789-01"));
-  it("outro tamanho fica como está", () => expect(formatDocument("123")).toBe("123"));
+  it.each(["123", "AB12345678901", "12ABC34501DEXY"])("outro formato fica como está: %s", (doc) =>
+    expect(formatDocument(doc)).toBe(doc));
   it("chave de acesso em grupos de 4", () =>
     expect(formatAccessKey("35260312345678000190550010000001231000001234")).toBe(
       "3526 0312 3456 7800 0190 5500 1000 0001 2310 0000 1234",

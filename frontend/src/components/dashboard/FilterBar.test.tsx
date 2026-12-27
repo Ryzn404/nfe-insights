@@ -106,6 +106,13 @@ describe("FilterBar", () => {
     expect(window.location.search).toBe("?from=2026-02-01");
   });
 
+  it("mantém escolhido o fornecedor com letras no CNPJ", () => {
+    at("issuer=12ABC34501DE35");
+    const suppliers = [...options.suppliers, { document: "12ABC34501DE35", name: "Nova Ltda" }];
+    render(<FilterBar options={{ ...options, suppliers }} />);
+    expect(screen.getByLabelText("Fornecedor")).toHaveDisplayValue("Nova Ltda (12.ABC.345/01DE-35)");
+  });
+
   it("mostra o fornecedor e a UF da URL mesmo fora das opções", () => {
     at("issuer=99888777000166&uf=AC");
     render(<FilterBar options={options} />);

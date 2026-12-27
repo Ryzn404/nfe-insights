@@ -36,6 +36,31 @@ describe("InvoiceDetailScreen", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Nota não encontrada.");
   });
 
+  it("pontua o CNPJ com letras e deixa como veio a identificação de quem é do exterior", async () => {
+    const taxes = { icmsCents: 0, icmsStCents: 0, ipiCents: 0, pisCents: 0, cofinsCents: 0, approximateTaxesCents: 0 };
+    vi.mocked(apiGet).mockResolvedValue({
+      id: 1,
+      accessKey: "35260312ABC34501DE35550010000001231123456782",
+      number: 123,
+      series: 1,
+      issuedAt: "2026-03-15T10:30:00-03:00",
+      issueDate: "2026-03-15",
+      issuerDocument: "12ABC34501DE35",
+      issuerName: "Nova Ltda",
+      issuerUf: "SP",
+      recipientDocument: "NL123456789B01", // VAT holandês: tem o formato de um CNPJ com letras
+      recipientName: "Tulp BV",
+      recipientUf: "EX",
+      totalCents: 100,
+      taxes,
+      items: [],
+    });
+    render(ui());
+    expect(await screen.findByText("12.ABC.345/01DE-35 · SP")).toBeInTheDocument();
+    expect(screen.getByText("NL123456789B01 · EX")).toBeInTheDocument();
+    expect(screen.getByText("3526 0312 ABC3 4501 DE35 5500 1000 0001 2311 2345 6782")).toBeInTheDocument();
+  });
+
   it.each([
     ["enquanto carrega", () => new Promise(() => {}), "status", "Carregando nota…"],
     ["quando a nota não existe", () => Promise.reject(new ApiError(404, "")), "alert", "Nota não encontrada."],

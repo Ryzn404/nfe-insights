@@ -25,6 +25,12 @@ describe("filtros na URL", () => {
     expect(parse("from=20266-01-01&to=0002-06-01")).toEqual({});
     expect(parse("uf=sp&issuer=11.222.333/0001-81")).toEqual({ uf: "SP", issuer: "11222333000181" });
   });
+  it("aceita CNPJ com letras, com ou sem pontuação", () => {
+    const issuer = (value: string) => filtersFromSearchParams(new URLSearchParams({ issuer: value })).issuer;
+    expect(issuer("12ABC34501DE35")).toBe("12ABC34501DE35");
+    expect(issuer("12.abc.345/01de-35")).toBe("12ABC34501DE35");
+    expect(issuer("naoexiste")).toBeUndefined();
+  });
   it("corta uma busca que não caberia no endereço da chamada", () => {
     expect(filtersFromSearchParams(new URLSearchParams({ q: "a".repeat(5000) })).q).toHaveLength(200);
   });

@@ -1,3 +1,5 @@
+import { isCnpj } from "./format";
+
 const KEYS = ["from", "to", "issuer", "uf", "q"] as const;
 type Key = (typeof KEYS)[number];
 
@@ -18,11 +20,17 @@ export function isCompleteDate(value: string): boolean {
 
 const completeDate = (value: string) => (isCompleteDate(value) ? value : "");
 
+/** Sem pontuação, como no banco; "abc" na URL não é o documento de ninguém. */
+function cleanDocument(value: string): string {
+  const code = value.replace(/[^0-9a-z]/gi, "").toUpperCase();
+  return isCnpj(code) ? code : value.replace(/\D/g, "");
+}
+
 /** O valor como o campo o mostra, ou vazio se a URL foi editada com algo que nenhum campo mostraria. */
 const clean: Record<Key, (value: string) => string> = {
   from: completeDate,
   to: completeDate,
-  issuer: (value) => value.replace(/\D/g, ""),
+  issuer: cleanDocument,
   uf: (value) => (/^[a-z]{2}$/i.test(value) ? value.toUpperCase() : ""),
   q: (value) => value.slice(0, MAX_QUERY),
 };

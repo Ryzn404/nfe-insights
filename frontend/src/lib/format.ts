@@ -39,11 +39,15 @@ export function formatMonth(month: string): string {
   return `${MONTHS[Number(m[2]) - 1] ?? m[2]}/${m[1]}`;
 }
 
+/** Sem pontuação. Desde julho de 2026 as 12 primeiras posições podem ter letras maiúsculas. */
+export function isCnpj(doc: string): boolean {
+  return /^[0-9A-Z]{12}\d{2}$/.test(doc);
+}
+
+/** CNPJ ou CPF com pontuação; outro formato fica como está. */
 export function formatDocument(doc: string): string {
-  const d = doc.replace(/\D/g, "");
-  if (d.length === 14) return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
-  if (d.length === 11) return d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
-  return doc;
+  if (isCnpj(doc)) return doc.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
+  return doc.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
 }
 
 export function formatAccessKey(key: string): string {

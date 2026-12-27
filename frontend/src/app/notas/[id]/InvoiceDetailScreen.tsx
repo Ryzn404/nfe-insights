@@ -83,6 +83,10 @@ export function InvoiceDetailScreen() {
     );
   }
 
+  // Quem é do exterior tem outra identificação, que pode ter o formato de um CNPJ, como o VAT holandês.
+  const abroad = inv.recipientUf === "EX";
+  const recipientDocument = abroad ? inv.recipientDocument : formatDocument(inv.recipientDocument ?? "");
+
   const taxes = [
     ["ICMS", inv.taxes.icmsCents],
     ["ICMS-ST", inv.taxes.icmsStCents],
@@ -118,11 +122,11 @@ export function InvoiceDetailScreen() {
               <>
                 {inv.recipientName}
                 <span className="block text-xs font-normal tabular text-slate-600">
-                  {[inv.recipientDocument && formatDocument(inv.recipientDocument), inv.recipientUf].filter(Boolean).join(" · ")}
+                  {[recipientDocument, inv.recipientUf].filter(Boolean).join(" · ")}
                 </span>
               </>
-            ) : inv.recipientDocument ? (
-              <span className="tabular">{formatDocument(inv.recipientDocument)}</span>
+            ) : recipientDocument ? (
+              <span className="tabular">{recipientDocument}</span>
             ) : (
               <span className="font-normal text-slate-600">Não informado</span>
             )}
